@@ -83,7 +83,7 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
     config.outExtension = { '.js': buildOptions.outputFileExtension };
   }
 
-  const getBundledPackages = (result: { metafile?: Metafile }) =>
+  const getBundledPackages = async (result: { metafile?: Metafile }) =>
     buildOptions.bundledManifest
       ? extractBundledPackages(result.metafile, config.absWorkingDir ?? process.cwd())
       : undefined;
@@ -108,7 +108,7 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
           entry,
           context,
           result: rebuild,
-          bundledPackages: getBundledPackages(rebuild),
+          bundledPackages: await getBundledPackages(rebuild),
         };
       }
     }
@@ -140,7 +140,7 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
       );
     }
 
-    return { bundlePath, entry, result, context, bundledPackages: getBundledPackages(result) };
+    return { bundlePath, entry, result, context, bundledPackages: await getBundledPackages(result) };
   };
 
   // Files can contain multiple handlers for multiple functions, we want to get only the unique ones

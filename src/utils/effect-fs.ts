@@ -4,7 +4,9 @@ import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Layer from 'effect/Layer';
 import * as PlatformError from 'effect/PlatformError';
+import * as Schema from 'effect/Schema';
 import fs from 'fs-extra';
+import path from 'path';
 
 export const FSyncLayer = FileSystem.layerNoop({
   exists: (p) =>
@@ -21,16 +23,38 @@ export const FSyncLayer = FileSystem.layerNoop({
     }),
 });
 
+export class InvalidJsonError extends Schema.TaggedError<InvalidJsonError>()('InvalidJsonError', {
+  path: Schema.String,
+  message: Schema.String,
+}) {}
+
 export class FsUtils extends Context.Service<FsUtils>()('serverless-esbuild/FsUtils', {
   make: Effect.gen(function* () {
     const effectFs = yield* FileSystem.FileSystem;
 
     const safeFileExists = (p: string) => effectFs.exists(p).pipe(Effect.orElseSucceed(() => false));
 
+    const makePath = (p: string) => effectFs.makeDirectory(p, { recursive: true });
+
     return {
+      makePath,
       copy: effectFs.copy,
       makeTempDirectoryScoped: (prefix: string) => effectFs.makeTempDirectoryScoped({ prefix }),
-      makePath: (p: string) => effectFs.makeDirectory(p, { recursive: true }),
+      exists: safeFileExists,
+      readDirectoryEntries: effectFs.readDirectoryEntries,
+      readJson: Effect.fn('FsUtils.readJson')(function* (p: string) {
+        const contents = yield* effectFs.readFileString(p);
+
+        return yield* Effect.try({
+          try: (): unknown => JSON.parse(contents),
+          catch: (error) => new InvalidJsonError({ path: p, message: (error as Error).message }),
+        });
+      }),
+      /** Writes a file, creating its parent directories */
+      writeFile: Effect.fn('FsUtils.writeFile')(function* (p: string, data: string) {
+        yield* makePath(path.dirname(p));
+        yield* effectFs.writeFileString(p, data);
+      }),
       anyExists: (paths: string[]) =>
         Effect.all(paths.map(safeFileExists)).pipe(Effect.map((found) => found.some(Boolean))),
     };

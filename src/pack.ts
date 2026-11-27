@@ -117,7 +117,7 @@ async function createManifest(
     }
   }
 
-  const installedPackages = collectInstalledPackages(path.join(buildDirPath, 'node_modules')).filter(
+  const installedPackages = (await collectInstalledPackages(path.join(buildDirPath, 'node_modules'))).filter(
     ({ name }) => !installedPackageNames || installedPackageNames.includes(name)
   );
 

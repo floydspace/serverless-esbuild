@@ -1,6 +1,7 @@
 import type { WatchOptions } from 'chokidar';
 import type { BuildOptions, BuildResult, Plugin } from 'esbuild';
 import type Serverless from 'serverless';
+import type { BundledPackage } from './manifest/core';
 
 export type ConfigFn = (sls: Serverless) => Partial<Configuration> | Promise<Partial<Configuration>>;
 
@@ -66,12 +67,7 @@ export interface FunctionEntry {
   functionAlias?: string;
 }
 
-export interface BundledPackage {
-  name: string;
-  version: string;
-  /** Install path relative to the project root, e.g. `node_modules/a/node_modules/b` */
-  path: string;
-}
+export type { BundledPackage };
 
 export interface FunctionBuildResult extends FunctionReference {
   bundlePath: string;

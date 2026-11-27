@@ -2,6 +2,9 @@ import fs from 'fs-extra';
 import globby from 'globby';
 import pMap from 'p-map';
 
+import path from 'path';
+
+import { LOCKFILE_NAMES, collectInstalledPackages, writeManifest } from '../manifest';
 import { filterFilesForZipPackage, pack, copyPreBuiltResources } from '../pack';
 import * as utils from '../utils';
 import type { EsbuildFunctionDefinitionHandler, FunctionBuildResult } from '../types';
@@ -12,6 +15,11 @@ import { Yarn } from '../packagers/yarn';
 vi.mock('globby');
 vi.mock('fs-extra');
 vi.mock('p-map');
+vi.mock('../manifest', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  writeManifest: vi.fn(),
+  collectInstalledPackages: vi.fn(),
+}));
 
 const mockCli = {
   log: vi.fn(),
@@ -257,8 +265,16 @@ describe('pack', () => {
 
     const manifestOf = (call: unknown[] | undefined) =>
       (call?.[1] as Array<{ localPath: string; rootPath: string }>).filter(({ localPath }) =>
-        ['package-lock.json', 'pnpm-lock.yaml'].includes(localPath)
+        ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'].includes(localPath)
       );
+
+    beforeEach(() => {
+      vi.mocked(writeManifest).mockImplementation(async (directory, format) => ({
+        localPath: LOCKFILE_NAMES[format],
+        rootPath: path.join(directory, LOCKFILE_NAMES[format]),
+      }));
+      vi.mocked(collectInstalledPackages).mockResolvedValue([]);
+    });
 
     it('should add a lockfile with the bundled packages of each function to its zip', async () => {
       vi.mocked(globby).sync.mockReturnValue(['hello1.js', 'hello2.js', 'package-lock.json']);
@@ -272,10 +288,31 @@ describe('pack', () => {
       expect(manifestOf(zipSpy.mock.calls[1])).toEqual([
         { localPath: 'package-lock.json', rootPath: '/workdir/.esbuild/.manifests/hello2/package-lock.json' },
       ]);
-      expect(vi.mocked(fs).writeFileSync).toHaveBeenCalledTimes(2);
-      expect(JSON.parse(vi.mocked(fs).writeFileSync.mock.calls[0]?.[1] as string).packages).toHaveProperty(
-        'node_modules/ms'
+      expect(writeManifest).toHaveBeenCalledWith('/workdir/.esbuild/.manifests/hello1', 'npm', bundledPackages, {
+        name: 'testApp',
+      });
+      expect(writeManifest).toHaveBeenCalledWith(
+        '/workdir/.esbuild/.manifests/hello2',
+        'npm',
+        [{ name: 'uuid', version: '9.0.0', path: 'node_modules/uuid' }],
+        { name: 'testApp' }
       );
+    });
+
+    it('should only add installed packages that the function needs', async () => {
+      vi.mocked(globby).sync.mockReturnValue(['hello1.js', 'hello2.js']);
+      vi.spyOn(utils, 'zip').mockResolvedValue();
+      vi.mocked(collectInstalledPackages).mockResolvedValue([
+        { name: 'lodash', version: '4.17.21', path: 'node_modules/lodash' },
+      ]);
+
+      await pack.call(createPlugin(true));
+
+      // no externals are used by the functions, so installed packages are not part of their zips
+      expect(collectInstalledPackages).toHaveBeenCalledWith('/workdir/.esbuild/.build/node_modules');
+      expect(writeManifest).toHaveBeenCalledWith('/workdir/.esbuild/.manifests/hello1', 'npm', bundledPackages, {
+        name: 'testApp',
+      });
     });
 
     it('should add a merged lockfile to the service zip', async () => {
@@ -287,14 +324,12 @@ describe('pack', () => {
       expect(manifestOf(zipSpy.mock.calls[0])).toEqual([
         { localPath: 'pnpm-lock.yaml', rootPath: '/workdir/.esbuild/.manifests/__service__/pnpm-lock.yaml' },
       ]);
-      expect(vi.mocked(fs).writeFileSync.mock.calls[0]?.[1]).toMatchInlineSnapshot(`
-        "lockfileVersion: '9.0'
-
-        packages:
-          "ms@2.1.3":
-          "uuid@9.0.0":
-        "
-      `);
+      expect(writeManifest).toHaveBeenCalledWith(
+        '/workdir/.esbuild/.manifests/__service__',
+        'pnpm',
+        [...bundledPackages, { name: 'uuid', version: '9.0.0', path: 'node_modules/uuid' }],
+        { name: 'testApp' }
+      );
     });
 
     it.each([
@@ -309,10 +344,14 @@ describe('pack', () => {
 
       if (fails) {
         await expect(packed).rejects.toThrow('bundledManifest is not supported with yarn berry');
+        expect(writeManifest).not.toHaveBeenCalled();
       } else {
         await expect(packed).resolves.toBeUndefined();
-        expect(vi.mocked(fs).writeFileSync.mock.calls[0]?.[0]).toBe(
-          '/workdir/.esbuild/.manifests/__service__/yarn.lock'
+        expect(writeManifest).toHaveBeenCalledWith(
+          '/workdir/.esbuild/.manifests/__service__',
+          'yarn',
+          expect.any(Array),
+          expect.any(Object)
         );
       }
     });
@@ -326,7 +365,7 @@ describe('pack', () => {
       await pack.call(plugin);
 
       expect(manifestOf(zipSpy.mock.calls[0])).toEqual([]);
-      expect(vi.mocked(fs).writeFileSync).not.toHaveBeenCalled();
+      expect(writeManifest).not.toHaveBeenCalled();
     });
   });
 

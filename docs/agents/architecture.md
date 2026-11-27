@@ -8,3 +8,4 @@
 - `pnpm build` compiles with `tsconfig.build.json` (not `tsconfig.json`) into `dist/`.
 - Config and option types are in `src/types.ts`. Document any option change in the README options tables.
 - `effect` v4 is ESM-only while the plugin builds to CommonJS. That works because tsconfig uses `module: nodenext` (TS >= 5.8) and Node >= 20.19 / 22.12 can `require()` ESM; engines is `>=20.19.0`. Relative dynamic imports need a `.js` extension (see `src/packagers/index.ts`).
+- `src/manifest/` builds the `bundledManifest` lockfiles. `core.ts` is pure (no file system, no plugin imports): metafile input parsing and lockfile rendering, so it can be reused or extracted. `effects.ts` holds the Effect-based file system access (via `FsUtils`) and `index.ts` is the promise API used by `bundle.ts` and `pack.ts`, which fails with the original error instead of a wrapper.
