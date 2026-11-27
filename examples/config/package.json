@@ -6,7 +6,7 @@
   },
   "dependencies": {
     "isin-validator": "1.1.1",
-    "lodash": "^4.17.21"
+    "lodash": "4.17.21"
   },
   "devDependencies": {
     "@types/lodash": "4.14.185",

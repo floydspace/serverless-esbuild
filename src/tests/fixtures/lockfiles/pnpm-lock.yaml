@@ -1,0 +1,7 @@
+lockfileVersion: '9.0'
+
+packages:
+  "@smithy/util-utf8@2.0.0":
+  "debug@2.6.9":
+  "ms@2.1.2":
+  "ms@2.1.3":

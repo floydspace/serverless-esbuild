@@ -14,11 +14,6 @@ test('complete', () => {
 
   expect(nodeModules).toEqual(expect.stringContaining('isin-validator'));
 
-  // package.json is excluded by default, but kept when listed in package.patterns
-  const packageJson = JSON.parse(fs.readFileSync(path.join(testArtifactPath, 'package.json')).toString());
-
-  expect(packageJson.name).toBe('complete');
-
   expect(cloudformation.AWSTemplateFormatVersion).toMatchSnapshot();
 
   expect(cloudformation.Description).toMatchSnapshot();
@@ -59,4 +54,7 @@ test('complete', () => {
       CodeSha256: expect.any(String),
     },
   });
+
+  // dependencies bundled by esbuild (`semver`) and installed `external` ones (`isin-validator`)
+  expect(fs.readFileSync(path.join(testArtifactPath, 'package-lock.json')).toString()).toMatchSnapshot();
 });

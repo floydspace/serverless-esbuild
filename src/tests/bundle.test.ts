@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import fs from 'fs-extra';
 import pMap from 'p-map';
 import type { PartialDeep } from 'type-fest';
 
@@ -512,5 +513,54 @@ describe('buildOption platform neutral', () => {
     } catch (error) {
       expect(error).toHaveProperty('message', expectedError);
     }
+  });
+});
+
+describe('bundledManifest', () => {
+  const functionEntries: FunctionEntry[] = [
+    { entry: 'file1.ts', func: { events: [], handler: 'file1.handler' }, functionAlias: 'func1' },
+  ];
+
+  const bundleWith = (options: Partial<Configuration>) => {
+    const plugin = esbuildPlugin({ functionEntries });
+    Object.assign(plugin.buildOptions as Configuration, options);
+
+    return bundle.call(plugin).then(() => plugin);
+  };
+
+  beforeEach(() => {
+    vi.mocked(build).mockResolvedValue({
+      metafile: { inputs: { 'node_modules/.pnpm/ms@2.1.3/node_modules/ms/index.js': { bytes: 1, imports: [] } } },
+    } as never);
+  });
+
+  it('should enable the metafile and keep the option away from esbuild', async () => {
+    const writeFileSync = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => undefined);
+
+    const plugin = await bundleWith({ bundledManifest: true });
+
+    const options = vi.mocked(build).mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(options.metafile).toBe(true);
+    expect(options).not.toHaveProperty('bundledManifest');
+    expect(plugin.buildResults?.[0]?.bundledPackages).toEqual([
+      { name: 'ms', version: '2.1.3', path: 'node_modules/.pnpm/ms@2.1.3/node_modules/ms' },
+    ]);
+    // the metafile was only enabled for the manifest, so it is not written to the build folder
+    expect(writeFileSync).not.toHaveBeenCalled();
+  });
+
+  it('should still write the metafile when it is requested too', async () => {
+    const writeFileSync = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => undefined);
+
+    await bundleWith({ bundledManifest: true, metafile: true });
+
+    expect(writeFileSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('should not collect packages when disabled', async () => {
+    const plugin = await bundleWith({});
+
+    expect(plugin.buildResults?.[0]).not.toHaveProperty('bundledPackages');
+    expect(vi.mocked(build).mock.calls[0]?.[0]).not.toHaveProperty('metafile');
   });
 });

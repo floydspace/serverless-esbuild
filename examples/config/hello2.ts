@@ -15,7 +15,7 @@ export async function handler(
   const response = {
     statusCode: 200,
     body: JSON.stringify({
-      message: 'Go Serverless v1.0! Your function executed successfully!',
+      message: validateIsin('US0378331005') ? 'ISIN is fine!' : 'ISIN is invalid!',
       input: event,
     }),
   };

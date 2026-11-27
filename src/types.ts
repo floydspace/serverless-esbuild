@@ -51,6 +51,7 @@ export interface Configuration extends EsbuildOptions {
   skipBuildExcludeFns: string[];
   stripEntryResolveExtensions?: boolean;
   disposeContext?: boolean;
+  bundledManifest?: boolean;
 }
 
 export interface EsbuildFunctionDefinitionHandler extends Serverless.FunctionDefinitionHandler {
@@ -65,8 +66,16 @@ export interface FunctionEntry {
   functionAlias?: string;
 }
 
+export interface BundledPackage {
+  name: string;
+  version: string;
+  /** Install path relative to the project root, e.g. `node_modules/a/node_modules/b` */
+  path: string;
+}
+
 export interface FunctionBuildResult extends FunctionReference {
   bundlePath: string;
+  bundledPackages?: BundledPackage[];
 }
 
 export interface FunctionReference {
@@ -93,6 +102,7 @@ export interface FileBuildResult {
   entry: string;
   result: OldAPIResult;
   context?: BuildContext | null;
+  bundledPackages?: BundledPackage[];
 }
 
 interface ServeOptions {

@@ -10,11 +10,19 @@ import type Serverless from 'serverless';
 
 import { ONLY_PREFIX, SERVERLESS_FOLDER } from './constants';
 import { assertIsString, doSharePath, flatDep, getDepsFromBundle, isESM, stripEntryResolveExtensions } from './helper';
+import { writeManifest, collectInstalledPackages } from './manifest';
 import { getPackager } from './packagers';
 import { humanSize, trimExtension, zip } from './utils';
 
 import type EsbuildServerlessPlugin from './index';
-import type { EsbuildFunctionDefinitionHandler, FunctionBuildResult, FunctionReference, IFiles } from './types';
+import type {
+  BundledPackage,
+  EsbuildFunctionDefinitionHandler,
+  FunctionBuildResult,
+  FunctionReference,
+  IFile,
+  IFiles,
+} from './types';
 
 function setFunctionArtifactPath(
   this: EsbuildServerlessPlugin,
@@ -86,6 +94,41 @@ export const filterFilesForZipPackage = ({
   });
 };
 
+/** Generates the dependency manifest for the bundled and installed packages of a zip */
+async function createManifest(
+  this: EsbuildServerlessPlugin,
+  manifestKey: string,
+  bundledPackages: BundledPackage[],
+  installedPackageNames?: string[]
+): Promise<IFile> {
+  const { buildOptions, buildDirPath, workDirPath } = this;
+
+  assert(buildOptions, 'buildOptions is not defined');
+  assertIsString(buildDirPath, 'buildDirPath is not a string');
+  assertIsString(workDirPath, 'workDirPath is not a string');
+
+  if (buildOptions.packager === 'yarn') {
+    const yarn = (await getPackager.call(this, 'yarn', buildOptions.packagerOptions)) as unknown as {
+      getVersion(cwd: string): Promise<{ isBerry: boolean }>;
+    };
+
+    if ((await yarn.getVersion(buildDirPath)).isBerry) {
+      throw new Error('bundledManifest is not supported with yarn berry (v2+), only with yarn classic');
+    }
+  }
+
+  const installedPackages = collectInstalledPackages(path.join(buildDirPath, 'node_modules')).filter(
+    ({ name }) => !installedPackageNames || installedPackageNames.includes(name)
+  );
+
+  return writeManifest(
+    path.join(workDirPath, '.manifests', manifestKey),
+    buildOptions.packager,
+    [...bundledPackages, ...installedPackages],
+    { name: this.serverless.service.service ?? 'service' }
+  );
+}
+
 // eslint-disable-next-line max-statements
 export async function pack(this: EsbuildServerlessPlugin) {
   // GOOGLE Provider requires a package.json and NO node_modules
@@ -139,10 +182,20 @@ export async function pack(this: EsbuildServerlessPlugin) {
     const artifactPath = path.join(workDirPath, SERVERLESS_FOLDER, zipName);
 
     // remove prefixes from individual extra files
-    const filesPathList = pipe(
+    let filesPathList: IFiles = pipe(
       reject(test(/^__only_[^/]+$/)) as (x: IFiles) => IFiles,
       map(over(lensProp('localPath'), replace(/^__only_[^/]+\//, '')))
     )(files);
+
+    if (this.buildOptions?.bundledManifest) {
+      const manifest = await createManifest.call(
+        this,
+        '__service__',
+        (this.buildResults ?? []).flatMap(({ bundledPackages }) => bundledPackages ?? [])
+      );
+
+      filesPathList = [...filesPathList.filter(({ localPath }) => localPath !== manifest.localPath), manifest];
+    }
 
     const startZip = Date.now();
 
@@ -222,7 +275,7 @@ export async function pack(this: EsbuildServerlessPlugin) {
     const artifactPath = path.join(workDirPath, SERVERLESS_FOLDER, zipName);
 
     // filter files
-    const filesPathList = filterFilesForZipPackage({
+    let filesPathList: IFiles = filterFilesForZipPackage({
       files,
       functionAlias,
       includedFiles,
@@ -236,6 +289,12 @@ export async function pack(this: EsbuildServerlessPlugin) {
         localPath: localPath.replace(`${ONLY_PREFIX}${functionAlias}/`, ''),
         ...rest,
       }));
+
+    if (buildOptions.bundledManifest) {
+      const manifest = await createManifest.call(this, functionAlias, buildResult.bundledPackages ?? [], depWhiteList);
+
+      filesPathList = [...filesPathList.filter(({ localPath }) => localPath !== manifest.localPath), manifest];
+    }
 
     const startZip = Date.now();
     await zip(artifactPath, filesPathList, buildOptions.nativeZip);

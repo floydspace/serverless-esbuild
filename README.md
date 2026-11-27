@@ -79,6 +79,7 @@ See [example folder](examples) for some example configurations.
 | Option                 | Description                                                                                                                                                                                        | Default                                             |
 |------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------|
 | Esbuild Options        | This plugin can take almost any [Esbuild Javascript Build Option](https://esbuild.github.io/api/#build-api).                                                                                       | [Default Esbuild Options](#default-esbuild-options) |
+| `bundledManifest` | A boolean that adds a lockfile (`package-lock.json`, `yarn.lock` or `pnpm-lock.yaml`, following `packager`) listing the dependencies bundled into each function, plus installed `external` ones, to the root of its ZIP. See [Dependency manifest](#dependency-manifest). | `false` |
 | `concurrency`          | The number of concurrent bundle operations to run at once. eg. `8`. _NOTE_: This can be memory intensive and could produce slower builds.                                                          | `Infinity`                                          |
 | `zipConcurrency`       | The number of concurrent zip operations to run at once. eg. `8`. _NOTE_: This can be memory intensive and could produce slower builds.                                                             | `Infinity`                                          |
 | `exclude`              | An array of dependencies to exclude from the Lambda. Named packages are passed to the esbuild `external` option and are left out of the packed dependencies, together with the dependencies only they bring in. Set to `*` to bundle everything and skip packaging `node_modules`. For dependencies provided by a layer, see [Dependencies in a layer](#dependencies-in-a-layer) | `['aws-sdk']`                                       |
@@ -107,6 +108,29 @@ Metafiles for unrelated functions are excluded from individual packages.
 Set `custom.esbuild.keepOutputDirectory: true` to also keep the generated files in
 `.esbuild` after packaging. Metafiles inside deployment ZIPs count toward the
 deployment package size.
+
+#### Dependency manifest
+
+Bundled dependencies are not present in the ZIP, so tools that inventory a function's
+dependencies from its artifact cannot see them. Examples are
+[Amazon Inspector Lambda standard scanning](https://docs.aws.amazon.com/inspector/latest/user/scanning-lambda.html)
+and Datadog [Cloud Security Vulnerabilities](https://docs.datadoghq.com/security/cloud_security_management/agentless_scanning/),
+which [read](https://docs.datadoghq.com/security/cloud_security_management/vulnerabilities/hosts_containers_compatibility/)
+`package-lock.json`, `yarn.lock` and `pnpm-lock.yaml` from Lambda functions. Set `custom.esbuild.bundledManifest: true` to add a minimal lockfile to
+the root of each ZIP, listing the packages that were bundled into that function (read from
+the esbuild metafile) plus the `external` packages installed next to it. With
+`package.individually: false` the service ZIP gets one manifest covering all functions.
+
+- The format follows the `packager` option (default `npm`): `package-lock.json`,
+  `yarn.lock` (classic v1 only) or `pnpm-lock.yaml`. Set `packager: pnpm` in pnpm projects,
+  otherwise a `package-lock.json` is generated.
+- The lockfiles only contain package names and versions, no integrity hashes or resolved URLs, and
+  they list the bundled packages, not a dependency graph. They are meant to be read by scanners and
+  inventory tools, not installed from (`npm ci`) or verified (`npm audit`).
+- The metafile is enabled automatically, but `<entry>-meta.json` files are only included in the
+  ZIPs when you also set `metafile: true`.
+- Packaging fails if a version cannot be determined, or when `packager` is `yarn` and yarn
+  berry (v2+) is used.
 
 #### Default Esbuild Options
 
