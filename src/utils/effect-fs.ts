@@ -32,6 +32,7 @@ export class FsUtils extends Context.Service<FsUtils>()('serverless-esbuild/FsUt
   make: Effect.gen(function* () {
     const effectFs = yield* FileSystem.FileSystem;
 
+    // like `fs.existsSync`, any failure (EACCES, ENOTDIR, ELOOP, ...) counts as missing, unlike `effectFs.exists`
     const safeFileExists = (p: string) => effectFs.exists(p).pipe(Effect.orElseSucceed(() => false));
 
     const makePath = (p: string) => effectFs.makeDirectory(p, { recursive: true });
@@ -40,7 +41,7 @@ export class FsUtils extends Context.Service<FsUtils>()('serverless-esbuild/FsUt
       makePath,
       copy: effectFs.copy,
       makeTempDirectoryScoped: (prefix: string) => effectFs.makeTempDirectoryScoped({ prefix }),
-      exists: safeFileExists,
+      exists: effectFs.exists,
       readDirectoryEntries: effectFs.readDirectoryEntries,
       readJson: Effect.fnUntraced(function* <S extends Schema.Constraint>(schema: S, p: string) {
         const contents = yield* effectFs.readFileString(p);
