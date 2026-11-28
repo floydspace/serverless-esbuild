@@ -107,15 +107,9 @@ async function createManifest(
   assertIsString(buildDirPath, 'buildDirPath is not a string');
   assertIsString(workDirPath, 'workDirPath is not a string');
 
-  if (buildOptions.packager === 'yarn') {
-    const yarn = (await getPackager.call(this, 'yarn', buildOptions.packagerOptions)) as unknown as {
-      getVersion(cwd: string): Promise<{ isBerry: boolean }>;
-    };
+  const packager = await getPackager.call(this, buildOptions.packager, buildOptions.packagerOptions);
 
-    if ((await yarn.getVersion(buildDirPath)).isBerry) {
-      throw new Error('bundledManifest is not supported with yarn berry (v2+), only with yarn classic');
-    }
-  }
+  await packager.assertLockfileSupported(buildDirPath);
 
   const installedPackages = (await collectInstalledPackages(path.join(buildDirPath, 'node_modules'))).filter(
     ({ name }) => !installedPackageNames || installedPackageNames.includes(name)
@@ -123,9 +117,10 @@ async function createManifest(
 
   return writeManifest(
     path.join(workDirPath, '.manifests', manifestKey),
-    buildOptions.packager,
-    [...bundledPackages, ...installedPackages],
-    { name: this.serverless.service.service ?? 'service' }
+    packager.lockfileName,
+    packager.renderLockfile([...bundledPackages, ...installedPackages], {
+      name: this.serverless.service.service ?? 'service',
+    })
   );
 }
 

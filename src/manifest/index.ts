@@ -5,8 +5,8 @@ import * as Exit from 'effect/Exit';
 import { FsUtils } from '../utils/effect-fs';
 import * as effects from './effects';
 
-export { LOCKFILE_NAMES, parseInput, renderLockfile } from './core';
-export type { BundledPackage, LockfileFormat, ProjectInfo } from './core';
+export { parseInput, uniqueByNameAndVersion } from './core';
+export type { BundledPackage, ProjectInfo } from './core';
 export type { ManifestFile, MetafileLike } from './effects';
 
 /** Runs an effect against the real file system and rejects with the failure itself instead of a wrapper */

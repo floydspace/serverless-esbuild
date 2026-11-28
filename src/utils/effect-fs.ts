@@ -42,16 +42,15 @@ export class FsUtils extends Context.Service<FsUtils>()('serverless-esbuild/FsUt
       makeTempDirectoryScoped: (prefix: string) => effectFs.makeTempDirectoryScoped({ prefix }),
       exists: safeFileExists,
       readDirectoryEntries: effectFs.readDirectoryEntries,
-      readJson: Effect.fn('FsUtils.readJson')(function* (p: string) {
+      readJson: Effect.fnUntraced(function* <S extends Schema.Constraint>(schema: S, p: string) {
         const contents = yield* effectFs.readFileString(p);
 
-        return yield* Effect.try({
-          try: (): unknown => JSON.parse(contents),
-          catch: (error) => new InvalidJsonError({ path: p, message: (error as Error).message }),
-        });
+        return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(contents).pipe(
+          Effect.mapError((error) => new InvalidJsonError({ path: p, message: error.message }))
+        );
       }),
       /** Writes a file, creating its parent directories */
-      writeFile: Effect.fn('FsUtils.writeFile')(function* (p: string, data: string) {
+      writeFile: Effect.fnUntraced(function* (p: string, data: string) {
         yield* makePath(path.dirname(p));
         yield* effectFs.writeFileString(p, data);
       }),

@@ -2,6 +2,7 @@ import * as Predicate from 'effect/Predicate';
 import { any, isEmpty, replace, split, startsWith, takeWhile } from 'ramda';
 import * as path from 'path';
 
+import type { BundledPackage, ProjectInfo } from '../manifest/core';
 import type { DependenciesResult, DependencyMap, JSONObject, PackagerOptions } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
 import type { Packager } from './packager';
@@ -98,6 +99,10 @@ export class NPM implements Packager {
 
   get lockfileName() {
     return 'package-lock.json';
+  }
+
+  async assertLockfileSupported(_cwd?: string) {
+    // every npm version can read the lockfile
   }
 
   get copyPackageSectionNames() {
@@ -310,5 +315,37 @@ export class NPM implements Packager {
     }
 
     return moduleVersion;
+  }
+
+  renderLockfile(packages: BundledPackage[], project: ProjectInfo) {
+    const projectVersion = project.version ?? '1.0.0';
+    // keyed by install path, which is unique even for nested duplicates
+    const entries = [...new Map(packages.map((pkg) => [pkg.path, pkg])).values()].sort((a, b) =>
+      a.path.localeCompare(b.path)
+    );
+
+    return `${JSON.stringify(
+      {
+        name: project.name,
+        version: projectVersion,
+        lockfileVersion: 3,
+        requires: true,
+        packages: {
+          '': { name: project.name, version: projectVersion },
+          ...Object.fromEntries(
+            entries.map((pkg) => [
+              pkg.path,
+              {
+                version: pkg.version,
+                // aliases are installed in a directory that is not named after the package
+                ...(pkg.path.endsWith(`node_modules/${pkg.name}`) ? {} : { name: pkg.name }),
+              },
+            ])
+          ),
+        },
+      },
+      null,
+      2
+    )}\n`;
   }
 }

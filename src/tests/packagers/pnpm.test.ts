@@ -2,6 +2,7 @@ import type { MockInstance } from 'vitest';
 import { Pnpm, flattenDependencies } from '../../packagers/pnpm';
 import { flatDep } from '../../helper';
 import * as utils from '../../utils';
+import { packages } from '../fixtures/lockfiles/packages';
 
 describe('Pnpm Packager', () => {
   const pnpm = new Pnpm();
@@ -156,5 +157,19 @@ describe('flattenDependencies', () => {
 
   it('returns an empty tree without dependencies', () => {
     expect(flattenDependencies(undefined)).toStrictEqual({});
+  });
+
+  describe('renderLockfile', () => {
+    it('renders a pnpm-lock.yaml', async () => {
+      await expect(pnpm.renderLockfile(packages)).toMatchFileSnapshot('../fixtures/lockfiles/pnpm-lock.yaml');
+    });
+
+    it('renders an empty pnpm-lock.yaml', () => {
+      expect(pnpm.renderLockfile([])).toBe("lockfileVersion: '9.0'\n\npackages: {}\n");
+    });
+
+    it('supports every version', async () => {
+      await expect(pnpm.assertLockfileSupported()).resolves.toBeUndefined();
+    });
   });
 });

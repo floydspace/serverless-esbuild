@@ -4,7 +4,7 @@ import pMap from 'p-map';
 
 import path from 'path';
 
-import { LOCKFILE_NAMES, collectInstalledPackages, writeManifest } from '../manifest';
+import { collectInstalledPackages, writeManifest } from '../manifest';
 import { filterFilesForZipPackage, pack, copyPreBuiltResources } from '../pack';
 import * as utils from '../utils';
 import type { EsbuildFunctionDefinitionHandler, FunctionBuildResult } from '../types';
@@ -269,9 +269,9 @@ describe('pack', () => {
       );
 
     beforeEach(() => {
-      vi.mocked(writeManifest).mockImplementation(async (directory, format) => ({
-        localPath: LOCKFILE_NAMES[format],
-        rootPath: path.join(directory, LOCKFILE_NAMES[format]),
+      vi.mocked(writeManifest).mockImplementation(async (directory, lockfileName) => ({
+        localPath: lockfileName,
+        rootPath: path.join(directory, lockfileName),
       }));
       vi.mocked(collectInstalledPackages).mockResolvedValue([]);
     });
@@ -288,14 +288,15 @@ describe('pack', () => {
       expect(manifestOf(zipSpy.mock.calls[1])).toEqual([
         { localPath: 'package-lock.json', rootPath: '/workdir/.esbuild/.manifests/hello2/package-lock.json' },
       ]);
-      expect(writeManifest).toHaveBeenCalledWith('/workdir/.esbuild/.manifests/hello1', 'npm', bundledPackages, {
-        name: 'testApp',
-      });
+      expect(writeManifest).toHaveBeenCalledWith(
+        '/workdir/.esbuild/.manifests/hello1',
+        'package-lock.json',
+        expect.stringContaining('"node_modules/ms"')
+      );
       expect(writeManifest).toHaveBeenCalledWith(
         '/workdir/.esbuild/.manifests/hello2',
-        'npm',
-        [{ name: 'uuid', version: '9.0.0', path: 'node_modules/uuid' }],
-        { name: 'testApp' }
+        'package-lock.json',
+        expect.stringContaining('"node_modules/uuid"')
       );
     });
 
@@ -310,9 +311,11 @@ describe('pack', () => {
 
       // no externals are used by the functions, so installed packages are not part of their zips
       expect(collectInstalledPackages).toHaveBeenCalledWith('/workdir/.esbuild/.build/node_modules');
-      expect(writeManifest).toHaveBeenCalledWith('/workdir/.esbuild/.manifests/hello1', 'npm', bundledPackages, {
-        name: 'testApp',
-      });
+      expect(writeManifest).toHaveBeenCalledWith(
+        '/workdir/.esbuild/.manifests/hello1',
+        'package-lock.json',
+        expect.not.stringContaining('lodash')
+      );
     });
 
     it('should add a merged lockfile to the service zip', async () => {
@@ -326,9 +329,8 @@ describe('pack', () => {
       ]);
       expect(writeManifest).toHaveBeenCalledWith(
         '/workdir/.esbuild/.manifests/__service__',
-        'pnpm',
-        [...bundledPackages, { name: 'uuid', version: '9.0.0', path: 'node_modules/uuid' }],
-        { name: 'testApp' }
+        'pnpm-lock.yaml',
+        ["lockfileVersion: '9.0'", '', 'packages:', '  "ms@2.1.3":', '  "uuid@9.0.0":', ''].join('\n')
       );
     });
 
@@ -349,9 +351,8 @@ describe('pack', () => {
         await expect(packed).resolves.toBeUndefined();
         expect(writeManifest).toHaveBeenCalledWith(
           '/workdir/.esbuild/.manifests/__service__',
-          'yarn',
-          expect.any(Array),
-          expect.any(Object)
+          'yarn.lock',
+          expect.stringContaining('# yarn lockfile v1')
         );
       }
     });

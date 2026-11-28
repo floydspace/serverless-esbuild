@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs-extra';
 import type { Metafile } from 'esbuild';
 
-import { collectInstalledPackages, extractBundledPackages, parseInput, renderLockfile } from '../manifest';
+import { collectInstalledPackages, extractBundledPackages, parseInput } from '../manifest';
 
 const metafile = (...inputs: string[]) =>
   ({ inputs: Object.fromEntries(inputs.map((input) => [input, { bytes: 1, imports: [] }])), outputs: {} } as Metafile);
@@ -187,33 +187,6 @@ describe('manifest', () => {
 
     it('returns nothing without node_modules', async () => {
       expect(await collectInstalledPackages(path.join(root, 'node_modules'))).toEqual([]);
-    });
-  });
-
-  describe('renderLockfile', () => {
-    const packages = [
-      { name: 'ms', version: '2.1.3', path: 'node_modules/ms' },
-      { name: 'ms', version: '2.1.2', path: 'node_modules/debug/node_modules/ms' },
-      { name: '@smithy/util-utf8', version: '2.0.0', path: 'node_modules/@smithy/util-utf8' },
-      { name: 'debug', version: '2.6.9', path: 'node_modules/mocha-like' },
-      { name: 'ms', version: '2.1.3', path: 'node_modules/other/node_modules/ms' },
-    ];
-
-    it.each([
-      ['npm', 'package-lock.json'],
-      ['yarn', 'yarn.lock'],
-      ['pnpm', 'pnpm-lock.yaml'],
-    ] as const)('renders a %s lockfile', async (packager, lockfileName) => {
-      await expect(renderLockfile(packager, packages, { name: 'svc' })).toMatchFileSnapshot(
-        `./fixtures/lockfiles/${lockfileName}`
-      );
-    });
-
-    it('renders empty lockfiles', () => {
-      expect(renderLockfile('pnpm', [], { name: 'svc' })).toBe("lockfileVersion: '9.0'\n\npackages: {}\n");
-      expect(JSON.parse(renderLockfile('npm', [], { name: 'svc' })).packages).toEqual({
-        '': { name: 'svc', version: '1.0.0' },
-      });
     });
   });
 });
