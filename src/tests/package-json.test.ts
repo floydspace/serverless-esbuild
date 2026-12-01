@@ -40,13 +40,15 @@ describe('readPackageJson', () => {
   it('fails when the file is not valid JSON', async () => {
     fs.outputFileSync(path.join(root, 'package.json'), '{ nope');
 
-    await expect(read(root)).rejects.toThrow();
+    await expect(read(root)).rejects.toThrow(`Invalid JSON in ${path.join(root, 'package.json')}`);
   });
 
-  it('fails when a field has an unexpected type', async () => {
-    fs.outputJsonSync(path.join(root, 'package.json'), { name: 'ms', version: 2 });
+  it.each([null, 2, true, ['a.js'], { browser: 'a.js' }])('treats %j as a missing field', async (value) => {
+    fs.outputJsonSync(path.join(root, 'package.json'), { name: 'ms', version: '1.0.0', main: value });
+    expect(await read(root)).toEqual(Option.some({ name: 'ms', version: '1.0.0' }));
 
-    await expect(read(root)).rejects.toThrow();
+    fs.outputJsonSync(path.join(root, 'package.json'), { name: value, version: value, main: 'a.js' });
+    expect(await read(root)).toEqual(Option.some({ main: 'a.js' }));
   });
 
   it('reads all fields that the plugin uses', async () => {

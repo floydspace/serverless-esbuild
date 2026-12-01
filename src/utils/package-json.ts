@@ -7,7 +7,9 @@ import { FsUtils } from './effect-fs';
 
 export const PACKAGE_JSON = 'package.json';
 
-// third party packages sometimes have malformed dependency fields, which are treated as missing
+// third party packages sometimes have malformed fields (e.g. a `main` that is null or an object), which are treated
+// as missing so they never fail a read
+const Text = Schema.String.pipe(Schema.catchDecoding(() => Effect.succeedNone));
 const DependencyMap = Schema.Record(Schema.String, Schema.String).pipe(Schema.catchDecoding(() => Effect.succeedNone));
 const PeerMeta = Schema.Record(Schema.String, Schema.Struct({ optional: Schema.optional(Schema.Boolean) })).pipe(
   Schema.catchDecoding(() => Effect.succeedNone)
@@ -15,9 +17,9 @@ const PeerMeta = Schema.Record(Schema.String, Schema.Struct({ optional: Schema.o
 
 /** The fields of a package.json that this plugin reads, which all are optional. Other fields are ignored. */
 export const PackageJson = Schema.Struct({
-  name: Schema.optional(Schema.String),
-  version: Schema.optional(Schema.String),
-  main: Schema.optional(Schema.String),
+  name: Schema.optional(Text),
+  version: Schema.optional(Text),
+  main: Schema.optional(Text),
   dependencies: Schema.optional(DependencyMap),
   devDependencies: Schema.optional(DependencyMap),
   peerDependencies: Schema.optional(DependencyMap),
@@ -28,7 +30,7 @@ export type PackageJson = typeof PackageJson.Type;
 
 /**
  * Reads a package.json file, which is `none` when the file does not exist.
- * Fails when the file is not valid JSON or when a field has an unexpected type.
+ * Fails when the file is not valid JSON. Fields with an unexpected type are treated as missing.
  */
 export const readPackageJsonFile = (file: string) =>
   Effect.gen(function* () {

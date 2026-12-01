@@ -52,7 +52,9 @@ export class FsUtils extends Context.Service<FsUtils>()('serverless-esbuild/FsUt
           const contents = yield* effectFs.readFileString(p);
 
           return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(contents).pipe(
-            Effect.mapError((error) => new InvalidJsonError({ path: p, message: error.message }))
+            Effect.mapError(
+              (error) => new InvalidJsonError({ path: p, message: `Invalid JSON in ${p}: ${error.message}` })
+            )
           );
         }),
       /** Writes a file, creating its parent directories */
