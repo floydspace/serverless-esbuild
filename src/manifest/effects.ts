@@ -6,47 +6,23 @@ import path from 'path';
 
 import { FsUtils } from '../utils/effect-fs';
 import type { InvalidJsonError } from '../utils/effect-fs';
-import { parseInput } from './core';
-import type { BundledPackage, InputReference } from './core';
+import { PACKAGE_JSON, readPackageJson } from '../utils/package-json';
+import { parseNodeModulesInput } from './core';
+import type { BundledPackage, MetafileLike, PackageLocation } from './core';
 
 export class MetafileMissingError extends Schema.TaggedError<MetafileMissingError>()('MetafileMissingError', {
   message: Schema.String,
 }) {}
-
-export class InvalidPnpmDirectoryError extends Schema.TaggedError<InvalidPnpmDirectoryError>()(
-  'InvalidPnpmDirectoryError',
-  { directory: Schema.String, message: Schema.String }
-) {}
 
 export class PackageVersionUnreadableError extends Schema.TaggedError<PackageVersionUnreadableError>()(
   'PackageVersionUnreadableError',
   { packageName: Schema.String, manifestPath: Schema.String, message: Schema.String }
 ) {}
 
-export interface MetafileLike {
-  inputs: Record<string, unknown>;
-}
-
 export interface ManifestFile {
   localPath: string;
   rootPath: string;
 }
-
-const PackageJson = Schema.Struct({
-  name: Schema.optional(Schema.String),
-  version: Schema.optional(Schema.String),
-});
-
-const readPackageJson = Effect.fnUntraced(function* (directory: string) {
-  const fsUtils = yield* FsUtils;
-  const file = path.join(directory, 'package.json');
-
-  if (!(yield* fsUtils.exists(file))) {
-    return Option.none<typeof PackageJson.Type>();
-  }
-
-  return Option.some(yield* fsUtils.readJson(PackageJson, file));
-});
 
 const unreadableVersion = (packageName: string, manifestPath: string) =>
   new PackageVersionUnreadableError({
@@ -55,56 +31,44 @@ const unreadableVersion = (packageName: string, manifestPath: string) =>
     message: `bundledManifest: could not read the version of "${packageName}" from ${manifestPath}`,
   });
 
-const resolveReference = Effect.fnUntraced(function* (reference: InputReference, cwd: string) {
-  switch (reference._tag) {
-    case 'resolved':
-      return reference.pkg;
-    case 'invalidPnpm':
-      return yield* new InvalidPnpmDirectoryError({
-        directory: reference.directory,
-        message: `bundledManifest: could not parse the pnpm package directory "${reference.directory}"`,
-      });
-    case 'hoisted': {
-      const manifest = yield* readPackageJson(path.resolve(cwd, reference.packageDirectory));
-      const manifestPath = path.join(reference.packageDirectory, 'package.json');
+/** Reads the name and version of a package from its own package.json */
+const readPackage = Effect.fnUntraced(function* (location: PackageLocation, cwd: string) {
+  const manifest = yield* readPackageJson(path.resolve(cwd, location.packageDirectory));
+  const manifestPath = path.join(location.packageDirectory, PACKAGE_JSON);
+  const { name, version } = yield* Option.match(manifest, {
+    onNone: () => Effect.fail(unreadableVersion(location.directoryName, manifestPath)),
+    onSome: Effect.succeed,
+  });
 
-      return yield* Option.match(manifest, {
-        onNone: () => Effect.fail(unreadableVersion(reference.directoryName, manifestPath)),
-        onSome: ({ name, version }) =>
-          version
-            ? Effect.succeed<BundledPackage>({
-                version,
-                name: name ?? reference.directoryName,
-                path: reference.installPath,
-              })
-            : Effect.fail(unreadableVersion(reference.directoryName, manifestPath)),
-      });
-    }
+  if (!version) {
+    return yield* unreadableVersion(location.directoryName, manifestPath);
   }
+
+  return { version, name: name ?? location.directoryName, path: location.installPath };
 });
 
 /**
- * Lists the npm packages whose files were bundled, based on the inputs of an esbuild metafile.
- * pnpm layouts carry the version in the path, for others it is read from the package's package.json.
+ * Lists the packages whose files were bundled, based on the inputs of an esbuild metafile.
+ * The version of each package is read from its own package.json, which works for every `node_modules` layout
+ * (npm, yarn and pnpm's `.pnpm` store) and does not depend on the configured packager.
  */
 export const extractBundledPackages = Effect.fnUntraced(function* (metafile: MetafileLike | undefined, cwd: string) {
   if (!metafile) {
     return yield* new MetafileMissingError({ message: 'bundledManifest: esbuild did not return a metafile' });
   }
 
-  const references = new Map<string, InputReference>();
+  // many files of a package are bundled, but it only needs to be read once
+  const locations = new Map<string, PackageLocation>();
 
   for (const input of Object.keys(metafile.inputs)) {
-    const reference = parseInput(input);
+    const location = parseNodeModulesInput(input);
 
-    if (reference) {
-      const installPath = reference._tag === 'resolved' ? reference.pkg.path : reference.installPath;
-
-      references.set(installPath, references.get(installPath) ?? reference);
+    if (location && !locations.has(location.installPath)) {
+      locations.set(location.installPath, location);
     }
   }
 
-  return yield* Effect.forEach([...references.values()], (reference) => resolveReference(reference, cwd));
+  return yield* Effect.forEach([...locations.values()], (location) => readPackage(location, cwd));
 });
 
 const SKIPPED_ENTRIES = new Set(['.bin', '.cache']);

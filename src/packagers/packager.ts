@@ -1,4 +1,4 @@
-import type { BundledPackage, ProjectInfo } from '../manifest/core';
+import type { BundledPackage, ProjectInfo } from '../manifest';
 import type { DependenciesResult, JSONObject } from '../types';
 
 export interface Packager {

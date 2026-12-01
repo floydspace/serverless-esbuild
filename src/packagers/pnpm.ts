@@ -1,8 +1,8 @@
 import * as Predicate from 'effect/Predicate';
 import { isEmpty, reduce, replace, split, startsWith } from 'ramda';
 
-import { uniqueByNameAndVersion } from '../manifest/core';
-import type { BundledPackage } from '../manifest/core';
+import { uniqueByNameAndVersion } from '../manifest';
+import type { BundledPackage } from '../manifest';
 import type { DependencyMap, JSONObject } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
 import type { Packager } from './packager';

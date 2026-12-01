@@ -16,22 +16,13 @@ export interface ProjectInfo {
   version?: string;
 }
 
-/** A package whose version is part of the path, so it is already resolved (pnpm) */
-interface ResolvedReference {
-  _tag: 'resolved';
-  pkg: BundledPackage;
+/** The inputs of an esbuild metafile, which are the files that were bundled */
+export interface MetafileLike {
+  inputs: Record<string, unknown>;
 }
 
-/** A pnpm package directory that does not follow the `<name>@<version>` pattern */
-interface InvalidPnpmReference {
-  _tag: 'invalidPnpm';
-  installPath: string;
-  directory: string;
-}
-
-/** A package whose version has to be read from its own package.json (npm, yarn) */
-interface HoistedReference {
-  _tag: 'hoisted';
+/** A package found in a node_modules folder, whose version is not known yet */
+export interface PackageLocation {
   installPath: string;
   /** Directory of the package as seen from the esbuild working directory, may start with `../` */
   packageDirectory: string;
@@ -39,52 +30,23 @@ interface HoistedReference {
   directoryName: string;
 }
 
-export type InputReference = ResolvedReference | InvalidPnpmReference | HoistedReference;
-
-const PNPM_PACKAGE = /(?:^|\/)node_modules\/\.pnpm\/([^/]+)\/node_modules\//;
 const NODE_MODULES = /(?:^|\/)node_modules\//g;
 
-/** Parses `@scope+name@1.0.0_peer@2.0.0`, where the scope separator is encoded as `+` */
-const parsePnpmDirectory = (directory: string) => {
-  const versionSeparator = directory.indexOf('@', 1);
-
-  if (versionSeparator === -1) {
-    return undefined;
-  }
-
-  const rawName = directory.slice(0, versionSeparator);
-  const version = directory.slice(versionSeparator + 1).split(/[_(]/)[0];
-
-  return version ? { version, name: rawName.startsWith('@') ? rawName.replace('+', '/') : rawName } : undefined;
-};
+const normalizeSeparators = (input: string) => input.replace(/\\/g, '/');
 
 /**
- * Describes the package an esbuild metafile input belongs to.
+ * Locates the package a file belongs to, which is the one of the last `node_modules` segment of its path. Works for
+ * any layout, including nested duplicates and pnpm's `.pnpm` store.
  * Returns `undefined` for inputs outside of node_modules.
  */
-export const parseInput = (input: string): InputReference | undefined => {
-  const normalized = input.replace(/\\/g, '/');
+export const parseNodeModulesInput = (input: string): PackageLocation | undefined => {
+  const normalized = normalizeSeparators(input);
   const matches = [...normalized.matchAll(NODE_MODULES)];
   const first = matches[0];
   const last = matches[matches.length - 1];
 
   if (!first || !last) {
     return undefined;
-  }
-
-  const pnpm = PNPM_PACKAGE.exec(normalized);
-
-  if (pnpm) {
-    const directory = pnpm[1] as string;
-    const parsed = parsePnpmDirectory(directory);
-
-    if (!parsed) {
-      return { directory, _tag: 'invalidPnpm', installPath: `node_modules/.pnpm/${directory}` };
-    }
-
-    const installPath = `node_modules/.pnpm/${directory}/node_modules/${parsed.name}`;
-
-    return { _tag: 'resolved', pkg: { ...parsed, path: installPath } };
   }
 
   const lastEnd = (last.index as number) + last[0].length;
@@ -95,7 +57,6 @@ export const parseInput = (input: string): InputReference | undefined => {
   return {
     directoryName,
     packageDirectory,
-    _tag: 'hoisted',
     installPath: packageDirectory.slice(first.index === 0 ? 0 : (first.index as number) + 1),
   };
 };

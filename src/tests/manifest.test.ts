@@ -2,16 +2,9 @@ import os from 'os';
 import path from 'path';
 
 import fs from 'fs-extra';
-import type { Metafile } from 'esbuild';
 
-import { collectInstalledPackages, extractBundledPackages, parseInput } from '../manifest';
-
-const metafile = (...inputs: string[]) =>
-  ({ inputs: Object.fromEntries(inputs.map((input) => [input, { bytes: 1, imports: [] }])), outputs: {} } as Metafile);
-
-const writePackage = (root: string, installPath: string, manifest: { name: string; version: string }) => {
-  fs.outputJsonSync(path.join(root, installPath, 'package.json'), manifest);
-};
+import { collectInstalledPackages, extractBundledPackages, parseNodeModulesInput } from '../manifest';
+import { metafile, writePackage } from './fixtures/metafile';
 
 describe('manifest', () => {
   let root: string;
@@ -24,89 +17,35 @@ describe('manifest', () => {
     fs.removeSync(root);
   });
 
-  describe('parseInput', () => {
+  describe('parseNodeModulesInput', () => {
     it('ignores inputs outside of node_modules', () => {
-      expect(parseInput('src/handler.ts')).toBeUndefined();
-      expect(parseInput('some_node_modules/ms/index.js')).toBeUndefined();
+      expect(parseNodeModulesInput('src/handler.ts')).toBeUndefined();
+      expect(parseNodeModulesInput('some_node_modules/ms/index.js')).toBeUndefined();
     });
 
-    it('resolves pnpm packages from the path, including scopes and peer suffixes', () => {
-      expect(
-        parseInput('node_modules/.pnpm/@babel+core@7.25.2_@babel+types@7.26.0/node_modules/@babel/core/lib/a.js')
-      ).toEqual({
-        _tag: 'resolved',
-        pkg: {
-          name: '@babel/core',
-          version: '7.25.2',
-          path: 'node_modules/.pnpm/@babel+core@7.25.2_@babel+types@7.26.0/node_modules/@babel/core',
-        },
-      });
-    });
-
-    it('keeps underscores in pnpm package names', () => {
-      expect(parseInput('node_modules/.pnpm/some_pkg@1.0.0/node_modules/some_pkg/index.js')).toMatchObject({
-        pkg: { name: 'some_pkg', version: '1.0.0' },
-      });
-    });
-
-    it('reports pnpm directories without a version', () => {
-      expect(parseInput('node_modules/.pnpm/broken/node_modules/broken/index.js')).toMatchObject({
-        _tag: 'invalidPnpm',
-        directory: 'broken',
-      });
-    });
-
-    it('describes hoisted packages, using the last node_modules for nested ones', () => {
-      expect(parseInput('../../node_modules/a/node_modules/@scope/b/dist/index.js')).toEqual({
-        _tag: 'hoisted',
+    it('describes the package of the last node_modules, which is how nested packages are installed', () => {
+      expect(parseNodeModulesInput('../../node_modules/a/node_modules/@scope/b/dist/index.js')).toEqual({
         directoryName: '@scope/b',
         packageDirectory: '../../node_modules/a/node_modules/@scope/b',
         installPath: 'node_modules/a/node_modules/@scope/b',
       });
     });
 
+    it('describes packages of the pnpm store by their own directory', () => {
+      expect(parseNodeModulesInput('node_modules/.pnpm/ms@2.1.3/node_modules/ms/index.js')).toEqual({
+        directoryName: 'ms',
+        packageDirectory: 'node_modules/.pnpm/ms@2.1.3/node_modules/ms',
+        installPath: 'node_modules/.pnpm/ms@2.1.3/node_modules/ms',
+      });
+    });
+
     it('normalizes windows separators', () => {
-      expect(parseInput('node_modules\\ms\\index.js')).toMatchObject({ _tag: 'hoisted', directoryName: 'ms' });
+      expect(parseNodeModulesInput('node_modules\\ms\\index.js')).toMatchObject({ directoryName: 'ms' });
     });
   });
 
   describe('extractBundledPackages', () => {
-    it('reads versions of pnpm packages from the path', async () => {
-      expect(
-        await extractBundledPackages(
-          metafile(
-            'src/handler.ts',
-            'node_modules/.pnpm/ms@2.1.3/node_modules/ms/index.js',
-            'node_modules/.pnpm/ms@2.1.3/node_modules/ms/other.js',
-            'node_modules/.pnpm/ms@2.0.0/node_modules/ms/index.js',
-            'node_modules/.pnpm/@smithy+util-utf8@2.0.0/node_modules/@smithy/util-utf8/dist-cjs/index.js',
-            'node_modules/.pnpm/debug@3.2.7_supports-color@7.2.0/node_modules/debug/src/index.js',
-            '../../node_modules/.pnpm/@babel+core@7.25.2_@babel+types@7.26.0/node_modules/@babel/core/lib/index.js'
-          ),
-          root
-        )
-      ).toEqual([
-        { name: 'ms', version: '2.1.3', path: 'node_modules/.pnpm/ms@2.1.3/node_modules/ms' },
-        { name: 'ms', version: '2.0.0', path: 'node_modules/.pnpm/ms@2.0.0/node_modules/ms' },
-        {
-          name: '@smithy/util-utf8',
-          version: '2.0.0',
-          path: 'node_modules/.pnpm/@smithy+util-utf8@2.0.0/node_modules/@smithy/util-utf8',
-        },
-        {
-          name: 'debug',
-          version: '3.2.7',
-          path: 'node_modules/.pnpm/debug@3.2.7_supports-color@7.2.0/node_modules/debug',
-        },
-        {
-          name: '@babel/core',
-          version: '7.25.2',
-          path: 'node_modules/.pnpm/@babel+core@7.25.2_@babel+types@7.26.0/node_modules/@babel/core',
-        },
-      ]);
-    });
-
-    it('reads versions of npm and yarn packages from their package.json', async () => {
+    it('reads versions from the package.json of each package, once per package', async () => {
       writePackage(root, 'node_modules/ms', { name: 'ms', version: '2.1.3' });
       writePackage(root, 'node_modules/debug/node_modules/ms', { name: 'ms', version: '2.1.2' });
       writePackage(root, 'node_modules/@smithy/util-utf8', { name: '@smithy/util-utf8', version: '2.0.0' });
@@ -140,6 +79,34 @@ describe('manifest', () => {
 
       expect(await extractBundledPackages(metafile('../../node_modules/ms/index.js'), cwd)).toEqual([
         { name: 'ms', version: '2.1.3', path: 'node_modules/ms' },
+      ]);
+    });
+
+    it('reads the versions of packages in the pnpm store, which has a directory per version', async () => {
+      writePackage(root, 'node_modules/.pnpm/ms@2.1.3/node_modules/ms', { name: 'ms', version: '2.1.3' });
+      writePackage(root, 'node_modules/.pnpm/ms@2.0.0/node_modules/ms', { name: 'ms', version: '2.0.0' });
+      writePackage(root, 'node_modules/.pnpm/@babel+core@7.25.2_@babel+types@7.26.0/node_modules/@babel/core', {
+        name: '@babel/core',
+        version: '7.25.2',
+      });
+
+      expect(
+        await extractBundledPackages(
+          metafile(
+            'node_modules/.pnpm/ms@2.1.3/node_modules/ms/index.js',
+            'node_modules/.pnpm/ms@2.0.0/node_modules/ms/index.js',
+            'node_modules/.pnpm/@babel+core@7.25.2_@babel+types@7.26.0/node_modules/@babel/core/lib/index.js'
+          ),
+          root
+        )
+      ).toEqual([
+        { name: 'ms', version: '2.1.3', path: 'node_modules/.pnpm/ms@2.1.3/node_modules/ms' },
+        { name: 'ms', version: '2.0.0', path: 'node_modules/.pnpm/ms@2.0.0/node_modules/ms' },
+        {
+          name: '@babel/core',
+          version: '7.25.2',
+          path: 'node_modules/.pnpm/@babel+core@7.25.2_@babel+types@7.26.0/node_modules/@babel/core',
+        },
       ]);
     });
 

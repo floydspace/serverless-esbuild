@@ -162,12 +162,3 @@ export interface IFile {
 export type IFiles = readonly IFile[];
 
 export type PackagerId = 'npm' | 'pnpm' | 'yarn';
-
-export type PackageJSON = {
-  name: string;
-  version: string;
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-  peerDependencies?: Record<string, string>;
-  [key: string]: unknown;
-};

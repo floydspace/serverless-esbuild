@@ -2,8 +2,8 @@ import * as Predicate from 'effect/Predicate';
 import { any, isEmpty, reduce, replace, split, startsWith } from 'ramda';
 import { satisfies, valid as isValidSemver, validRange as isValidSemverRange } from 'semver';
 
-import { uniqueByNameAndVersion } from '../manifest/core';
-import type { BundledPackage } from '../manifest/core';
+import { uniqueByNameAndVersion } from '../manifest';
+import type { BundledPackage } from '../manifest';
 import type { DependenciesResult, DependencyMap, PackagerOptions } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
 import type { Packager } from './packager';

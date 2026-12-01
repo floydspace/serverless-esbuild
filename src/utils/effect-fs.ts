@@ -8,19 +8,23 @@ import * as Schema from 'effect/Schema';
 import fs from 'fs-extra';
 import path from 'path';
 
+const trySync = <A>(method: string, p: string, run: () => A) =>
+  Effect.try({
+    try: run,
+    catch: (error) =>
+      PlatformError.systemError({
+        method,
+        _tag: 'Unknown',
+        module: 'FileSystem',
+        pathOrDescriptor: p,
+        description: (error as Error).message,
+      }),
+  });
+
 export const FSyncLayer = FileSystem.layerNoop({
-  exists: (p) =>
-    Effect.try({
-      try: () => fs.existsSync(p),
-      catch: (error) =>
-        PlatformError.systemError({
-          _tag: 'Unknown',
-          module: 'FileSystem',
-          method: 'exists',
-          pathOrDescriptor: p,
-          description: (error as Error).message,
-        }),
-    }),
+  exists: (p) => trySync('exists', p, () => fs.existsSync(p)),
+  readFileString: (p, encoding) =>
+    trySync('readFileString', p, () => fs.readFileSync(p, { encoding: (encoding ?? 'utf8') as BufferEncoding })),
 });
 
 export class InvalidJsonError extends Schema.TaggedError<InvalidJsonError>()('InvalidJsonError', {
@@ -43,13 +47,14 @@ export class FsUtils extends Context.Service<FsUtils>()('serverless-esbuild/FsUt
       makeTempDirectoryScoped: (prefix: string) => effectFs.makeTempDirectoryScoped({ prefix }),
       exists: effectFs.exists,
       readDirectoryEntries: effectFs.readDirectoryEntries,
-      readJson: Effect.fnUntraced(function* <S extends Schema.Constraint>(schema: S, p: string) {
-        const contents = yield* effectFs.readFileString(p);
+      readJson: <T>(schema: Schema.ConstraintDecoder<T>, p: string) =>
+        Effect.gen(function* () {
+          const contents = yield* effectFs.readFileString(p);
 
-        return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(contents).pipe(
-          Effect.mapError((error) => new InvalidJsonError({ path: p, message: error.message }))
-        );
-      }),
+          return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(contents).pipe(
+            Effect.mapError((error) => new InvalidJsonError({ path: p, message: error.message }))
+          );
+        }),
       /** Writes a file, creating its parent directories */
       writeFile: Effect.fnUntraced(function* (p: string, data: string) {
         yield* makePath(path.dirname(p));

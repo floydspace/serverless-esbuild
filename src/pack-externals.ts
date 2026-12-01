@@ -1,4 +1,5 @@
 import assert from 'assert';
+import * as Option from 'effect/Option';
 import path from 'path';
 import fse from 'fs-extra';
 import * as R from 'ramda';
@@ -11,8 +12,10 @@ import type {
 import { getPackager } from './packagers';
 import { findProjectRoot, findUp } from './utils';
 import type EsbuildServerlessPlugin from './index';
-import type { JSONObject, PackageJSON } from './types';
+import type { JSONObject } from './types';
 import { assertIsString } from './helper';
+import { readPackageJsonFileSync } from './utils/package-json';
+import type { PackageJson } from './utils/package-json';
 
 function rebaseFileReferences(pathToPackageRoot: string, moduleVersion: string) {
   if (/^(?:file:[^/]{2}|\.\/|\.\.\/)/.test(moduleVersion)) {
@@ -84,7 +87,10 @@ export function getProdModules(
   packageJsonPath: string,
   rootPackageJsonPath: string
 ) {
-  const packageJson = this.serverless.utils.readFileSync(packageJsonPath) as PackageJSON;
+  const packageJson = Option.getOrThrowWith(
+    readPackageJsonFileSync(packageJsonPath),
+    () => new Error(`Cannot find ${packageJsonPath}`)
+  );
 
   // only process the module stated in dependencies section
   if (!packageJson.dependencies) {
@@ -158,7 +164,7 @@ export function getProdModules(
       ? rootModulePackagePath
       : null;
 
-    const modulePackage: Partial<PackageJSON> = modulePackagePath ? require(modulePackagePath) : {};
+    const modulePackage: PackageJson = modulePackagePath ? require(modulePackagePath) : {};
 
     // Get version
     const dependencyVersion = packageJson.dependencies?.[externalModule.external];

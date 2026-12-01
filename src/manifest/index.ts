@@ -5,9 +5,9 @@ import * as Exit from 'effect/Exit';
 import { FsUtils } from '../utils/effect-fs';
 import * as effects from './effects';
 
-export { parseInput, uniqueByNameAndVersion } from './core';
-export type { BundledPackage, ProjectInfo } from './core';
-export type { ManifestFile, MetafileLike } from './effects';
+export { parseNodeModulesInput, uniqueByNameAndVersion } from './core';
+export type { BundledPackage, MetafileLike, PackageLocation, ProjectInfo } from './core';
+export type { ManifestFile } from './effects';
 
 /** Runs an effect against the real file system and rejects with the failure itself instead of a wrapper */
 const run = async <A, E>(effect: Effect.Effect<A, E, FsUtils>): Promise<A> => {

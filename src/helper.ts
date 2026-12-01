@@ -1,4 +1,5 @@
 import assert, { AssertionError } from 'assert';
+import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 import os from 'os';
 import path from 'path';
@@ -13,6 +14,7 @@ import type ServerlessPlugin from 'serverless/classes/Plugin';
 import type { Configuration, DependencyMap, FunctionEntry, IFile } from './types';
 import type { EsbuildFunctionDefinitionHandler } from './types';
 import { DEFAULT_EXTENSIONS } from './constants';
+import { readPackageJsonSync } from './utils/package-json';
 
 export function asArray<T>(data: T | T[]): T[] {
   return Array.isArray(data) ? data : [data];
@@ -37,15 +39,12 @@ export function extractFunctionEntries(
   // working directory. If the packageFile does not contain a valid main, then
   // it instead selects the index.js file.
   if (provider === 'google') {
-    const packageFilePath = path.join(cwd, 'package.json');
+    const packageFile = readPackageJsonSync(cwd);
 
-    if (fs.existsSync(packageFilePath)) {
-      // Load in the package.json file.
-      const packageFile = JSON.parse(fs.readFileSync(packageFilePath).toString());
-
+    if (Option.isSome(packageFile)) {
       // Either grab the package.json:main field, or use the index.ts file.
       // (This will be transpiled to index.js).
-      const entry = packageFile.main ? packageFile.main.replace(/\.js$/, '.ts') : 'index.ts';
+      const entry = packageFile.value.main ? packageFile.value.main.replace(/\.js$/, '.ts') : 'index.ts';
 
       // Check that the file indeed exists.
       if (!fs.existsSync(path.join(cwd, entry))) {

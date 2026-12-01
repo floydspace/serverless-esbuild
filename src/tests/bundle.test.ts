@@ -1,9 +1,12 @@
 import { build } from 'esbuild';
 import fs from 'fs-extra';
+import os from 'os';
+import path from 'path';
 import pMap from 'p-map';
 import type { PartialDeep } from 'type-fest';
 
 import { bundle } from '../bundle';
+import { writePackage } from './fixtures/metafile';
 
 import type { Configuration, FunctionBuildResult, FunctionEntry } from '../types';
 import type EsbuildServerlessPlugin from '../index';
@@ -521,17 +524,25 @@ describe('bundledManifest', () => {
     { entry: 'file1.ts', func: { events: [], handler: 'file1.handler' }, functionAlias: 'func1' },
   ];
 
+  let root: string;
+
   const bundleWith = (options: Partial<Configuration>) => {
     const plugin = esbuildPlugin({ functionEntries });
-    Object.assign(plugin.buildOptions as Configuration, options);
+    Object.assign(plugin.buildOptions as Configuration, { absWorkingDir: root }, options);
 
     return bundle.call(plugin).then(() => plugin);
   };
 
   beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'serverless-esbuild-bundle-'));
+    writePackage(root, 'node_modules/ms', { name: 'ms', version: '2.1.3' });
     vi.mocked(build).mockResolvedValue({
-      metafile: { inputs: { 'node_modules/.pnpm/ms@2.1.3/node_modules/ms/index.js': { bytes: 1, imports: [] } } },
+      metafile: { inputs: { 'node_modules/ms/index.js': { bytes: 1, imports: [] } } },
     } as never);
+  });
+
+  afterEach(() => {
+    fs.removeSync(root);
   });
 
   it('should enable the metafile and keep the option away from esbuild', async () => {
@@ -543,7 +554,7 @@ describe('bundledManifest', () => {
     expect(options.metafile).toBe(true);
     expect(options).not.toHaveProperty('bundledManifest');
     expect(plugin.buildResults?.[0]?.bundledPackages).toEqual([
-      { name: 'ms', version: '2.1.3', path: 'node_modules/.pnpm/ms@2.1.3/node_modules/ms' },
+      { name: 'ms', version: '2.1.3', path: 'node_modules/ms' },
     ]);
     // the metafile was only enabled for the manifest, so it is not written to the build folder
     expect(writeFileSync).not.toHaveBeenCalled();

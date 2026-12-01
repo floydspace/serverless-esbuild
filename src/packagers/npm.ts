@@ -2,7 +2,7 @@ import * as Predicate from 'effect/Predicate';
 import { any, isEmpty, replace, split, startsWith, takeWhile } from 'ramda';
 import * as path from 'path';
 
-import type { BundledPackage, ProjectInfo } from '../manifest/core';
+import type { BundledPackage, ProjectInfo } from '../manifest';
 import type { DependenciesResult, DependencyMap, JSONObject, PackagerOptions } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
 import type { Packager } from './packager';
