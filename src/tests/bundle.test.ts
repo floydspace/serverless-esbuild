@@ -537,7 +537,7 @@ describe('bundledManifest', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'serverless-esbuild-bundle-'));
     writePackage(root, 'node_modules/ms', { name: 'ms', version: '2.1.3' });
     vi.mocked(build).mockResolvedValue({
-      metafile: { inputs: { 'node_modules/ms/index.js': { bytes: 1, imports: [] } } },
+      metafile: { outputs: { 'out.js': { inputs: { 'node_modules/ms/index.js': { bytesInOutput: 10 } } } } },
     } as never);
   });
 

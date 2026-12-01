@@ -45,6 +45,32 @@ describe('manifest', () => {
   });
 
   describe('extractBundledPackages', () => {
+    it('only lists packages that contribute code, not the ones that were parsed and tree shaken', async () => {
+      writePackage(root, 'node_modules/used', { name: 'used', version: '1.0.0' });
+      writePackage(root, 'node_modules/dropped', { name: 'dropped', version: '2.0.0' });
+
+      expect(
+        await extractBundledPackages(
+          metafile(['node_modules/used/index.js', 12], ['node_modules/dropped/index.js', 0]),
+          root
+        )
+      ).toEqual([{ name: 'used', version: '1.0.0', path: 'node_modules/used' }]);
+    });
+
+    it('merges the outputs of a build, such as a bundle and its chunks', async () => {
+      writePackage(root, 'node_modules/a', { name: 'a', version: '1.0.0' });
+      writePackage(root, 'node_modules/b', { name: 'b', version: '1.0.0' });
+      const result = metafile('node_modules/a/index.js');
+      result.outputs['out/chunk.js'] = {
+        bytes: 1,
+        imports: [],
+        exports: [],
+        inputs: { 'node_modules/b/index.js': { bytesInOutput: 5 }, 'node_modules/a/index.js': { bytesInOutput: 3 } },
+      };
+
+      expect((await extractBundledPackages(result, root)).map(({ name }) => name)).toEqual(['a', 'b']);
+    });
+
     it('reads versions from the package.json of each package, once per package', async () => {
       writePackage(root, 'node_modules/ms', { name: 'ms', version: '2.1.3' });
       writePackage(root, 'node_modules/debug/node_modules/ms', { name: 'ms', version: '2.1.2' });

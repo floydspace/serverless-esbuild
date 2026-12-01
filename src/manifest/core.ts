@@ -18,8 +18,22 @@ export interface ProjectInfo {
 
 /** The inputs of an esbuild metafile, which are the files that were bundled */
 export interface MetafileLike {
-  inputs: Record<string, unknown>;
+  outputs: Record<string, { inputs: Record<string, { bytesInOutput: number }> }>;
 }
+
+/**
+ * The files that contribute code to the outputs of a metafile. `metafile.inputs` is not used because it also lists
+ * files that were parsed but dropped by tree shaking, which are not part of the artifact.
+ */
+export const bundledInputs = (metafile: MetafileLike): string[] => [
+  ...new Set(
+    Object.values(metafile.outputs).flatMap(({ inputs }) =>
+      Object.entries(inputs)
+        .filter(([, { bytesInOutput }]) => bytesInOutput > 0)
+        .map(([input]) => input)
+    )
+  ),
+];
 
 /** A package found in a node_modules folder, whose version is not known yet */
 export interface PackageLocation {

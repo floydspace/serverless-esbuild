@@ -7,7 +7,7 @@ import path from 'path';
 import { FsUtils } from '../utils/effect-fs';
 import type { InvalidJsonError } from '../utils/effect-fs';
 import { PACKAGE_JSON, readPackageJson } from '../utils/package-json';
-import { parseNodeModulesInput } from './core';
+import { bundledInputs, parseNodeModulesInput } from './core';
 import type { BundledPackage, MetafileLike, PackageLocation } from './core';
 
 export class MetafileMissingError extends Schema.TaggedError<MetafileMissingError>()('MetafileMissingError', {
@@ -60,7 +60,7 @@ export const extractBundledPackages = Effect.fnUntraced(function* (metafile: Met
   // many files of a package are bundled, but it only needs to be read once
   const locations = new Map<string, PackageLocation>();
 
-  for (const input of Object.keys(metafile.inputs)) {
+  for (const input of bundledInputs(metafile)) {
     const location = parseNodeModulesInput(input);
 
     if (location && !locations.has(location.installPath)) {
