@@ -5,3 +5,6 @@ packages:
 # workspace settings must not leak into the plugin's own install, they make a frozen (CI) `pnpm prune` fail
 overrides:
   lodash: 4.17.21
+# the example is installed with pnpm 10 but the plugin installs with the pnpm of CI (11), which rejects a lockfile with
+# versions younger than its default minimumReleaseAge of one day. Keep pnpm 10 to the same policy.
+minimumReleaseAge: 1440
