@@ -102,7 +102,8 @@ export class Pnpm implements Packager {
 
   async prune(cwd: string) {
     const command = /^win/.test(process.platform) ? 'pnpm.cmd' : 'pnpm';
-    const args = ['prune'];
+    // like install, prune must not see the workspace (e.g. its overrides, which make a frozen CI prune fail)
+    const args = ['prune', '--ignore-workspace'];
 
     await spawnProcess(command, args, { cwd });
   }

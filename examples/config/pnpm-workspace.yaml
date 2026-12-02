@@ -2,3 +2,6 @@
 # and covers `pnpm install --ignore-workspace` in the plugin, see docs/agents/testing.md
 packages:
   - '.'
+# workspace settings must not leak into the plugin's own install, they make a frozen (CI) `pnpm prune` fail
+overrides:
+  lodash: 4.17.21

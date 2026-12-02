@@ -30,6 +30,14 @@ describe('Pnpm Packager', () => {
     );
   });
 
+  it('should prune on its own, ignoring the workspace the install folder may be part of', async () => {
+    spawnSpy.mockResolvedValueOnce({ stderr: '', stdout: '' });
+
+    await pnpm.prune(path);
+
+    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['prune', '--ignore-workspace'], { cwd: path });
+  });
+
   it('should call spawnProcess with --ignore-workspace when listing pnpm dependencies', async () => {
     spawnSpy.mockResolvedValueOnce({
       stderr: '',
