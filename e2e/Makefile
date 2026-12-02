@@ -32,7 +32,7 @@ test-e2e-complete: build
 
 test-e2e-config: build
 	rm -fr ./.test-artifacts && mkdir -p ./.test-artifacts/config && rsync -r ./examples/config/ ./.test-artifacts/config/
-	cd ./.test-artifacts/config && touch pnpm-workspace.yaml && pnpm install --config.strictDepBuilds=false && $(PATCH_REQUIRE) && npx sls package
+	cd ./.test-artifacts/config && pnpm install --config.strictDepBuilds=false && $(PATCH_REQUIRE) && CI=true npx sls package
 	cd ./.test-artifacts/config/.serverless && unzip hello1.zip && unzip hello2.zip
 	pnpm exec vitest run --project e2e e2e/config.test.ts
 	rm -fr ./.test-artifacts

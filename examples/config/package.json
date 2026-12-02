@@ -1,5 +1,6 @@
 {
   "main": "handler.js",
+  "packageManager": "pnpm@10.31.0",
   "scripts": {
     "start": "sls offline"
   },

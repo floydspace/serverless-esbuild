@@ -18,6 +18,26 @@ describe('Pnpm Packager', () => {
     vi.restoreAllMocks();
   });
 
+  it('should install on its own, ignoring the workspace the install folder may be part of', async () => {
+    spawnSpy.mockResolvedValueOnce({ stderr: '', stdout: '' });
+
+    await pnpm.install(path, ['--config.foo=bar']);
+
+    expect(spawnSpy).toHaveBeenCalledWith(
+      expectedCommand,
+      ['install', '--ignore-workspace', '--no-frozen-lockfile', '--config.foo=bar'],
+      { cwd: path }
+    );
+  });
+
+  it('should prune on its own, ignoring the workspace the install folder may be part of', async () => {
+    spawnSpy.mockResolvedValueOnce({ stderr: '', stdout: '' });
+
+    await pnpm.prune(path);
+
+    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['prune', '--ignore-workspace'], { cwd: path });
+  });
+
   it('should call spawnProcess with --ignore-workspace when listing pnpm dependencies', async () => {
     spawnSpy.mockResolvedValueOnce({
       stderr: '',

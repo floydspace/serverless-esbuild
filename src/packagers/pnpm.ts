@@ -93,14 +93,17 @@ export class Pnpm implements Packager {
   async install(cwd: string, extraArgs: Array<string>) {
     const command = /^win/.test(process.platform) ? 'pnpm.cmd' : 'pnpm';
 
-    const args = ['install', '--no-frozen-lockfile', ...extraArgs];
+    // the install folder is generated inside the service, which may be part of a pnpm workspace. pnpm ignores such a
+    // folder or attaches it to the workspace (rewriting its lockfile) unless it is installed on its own
+    const args = ['install', '--ignore-workspace', '--no-frozen-lockfile', ...extraArgs];
 
     await spawnProcess(command, args, { cwd });
   }
 
   async prune(cwd: string) {
     const command = /^win/.test(process.platform) ? 'pnpm.cmd' : 'pnpm';
-    const args = ['prune'];
+    // like install, prune must not see the workspace (e.g. its overrides, which make a frozen CI prune fail)
+    const args = ['prune', '--ignore-workspace'];
 
     await spawnProcess(command, args, { cwd });
   }
