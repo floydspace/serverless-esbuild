@@ -25,7 +25,7 @@ test('config', () => {
   }
 
   // `bundledManifest: true` from config.js: each zip carries a pnpm-lock.yaml with its own dependencies,
-  // `lodash` is external in hello1 and `isin-validator` is bundled in hello2
+  // `lodash` is external in hello1 and `isin-validator` in hello2, which also bundles `semver`
   const pnpmLock = (zipName: string) =>
     execSync(`unzip -p ${zipName} pnpm-lock.yaml`, { cwd: testArtifactPath }).toString();
 

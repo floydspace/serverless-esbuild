@@ -101,6 +101,20 @@ describe('Pnpm Packager', () => {
       lodash: { version: '4.17.21', isRootDep: true, dependencies: {} },
     });
   });
+
+  describe('renderLockfile', () => {
+    it('renders a pnpm-lock.yaml', async () => {
+      await expect(pnpm.renderLockfile(packages)).toMatchFileSnapshot('../fixtures/lockfiles/pnpm-lock.yaml');
+    });
+
+    it('renders an empty pnpm-lock.yaml', () => {
+      expect(pnpm.renderLockfile([])).toBe("lockfileVersion: '9.0'\n\npackages: {}\n");
+    });
+
+    it('supports every version', async () => {
+      await expect(pnpm.assertLockfileSupported()).resolves.toBeUndefined();
+    });
+  });
 });
 
 describe('Pnpm Packager whitelist', () => {
@@ -157,19 +171,5 @@ describe('flattenDependencies', () => {
 
   it('returns an empty tree without dependencies', () => {
     expect(flattenDependencies(undefined)).toStrictEqual({});
-  });
-
-  describe('renderLockfile', () => {
-    it('renders a pnpm-lock.yaml', async () => {
-      await expect(pnpm.renderLockfile(packages)).toMatchFileSnapshot('../fixtures/lockfiles/pnpm-lock.yaml');
-    });
-
-    it('renders an empty pnpm-lock.yaml', () => {
-      expect(pnpm.renderLockfile([])).toBe("lockfileVersion: '9.0'\n\npackages: {}\n");
-    });
-
-    it('supports every version', async () => {
-      await expect(pnpm.assertLockfileSupported()).resolves.toBeUndefined();
-    });
   });
 });
