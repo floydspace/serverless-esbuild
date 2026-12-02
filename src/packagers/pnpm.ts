@@ -1,9 +1,46 @@
 import * as Predicate from 'effect/Predicate';
 import { isEmpty, reduce, replace, split, startsWith } from 'ramda';
 
-import type { JSONObject } from '../types';
+import type { DependencyMap, JSONObject } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
 import type { Packager } from './packager';
+
+// A flat `node_modules` folder, like npm creates. pnpm links the dependencies of a package inside its `.pnpm` store and
+// only the direct dependencies into `node_modules`, which neither Lambda (no symlinks in a zip) nor the plugin's
+// path filter can use for transitive dependencies.
+const HOISTED_LINKER = '--config.node-linker=hoisted';
+
+/**
+ * `pnpm ls` returns a nested tree. The plugin expects the dependencies of a flat `node_modules` folder, so every
+ * package is listed once at the root, with its own dependencies, like the npm and yarn packagers do.
+ */
+export const flattenDependencies = (tree: DependencyMap | undefined): DependencyMap => {
+  const flat: DependencyMap = {};
+
+  const visit = (dependencies: DependencyMap | undefined) => {
+    for (const [name, dependency] of Object.entries(dependencies ?? {})) {
+      const children = Object.fromEntries(
+        Object.entries(dependency.dependencies ?? {}).map(([childName, child]) => [
+          childName,
+          { version: child.version, isRootDep: true },
+        ])
+      );
+
+      // the same package can be nested with different versions, the first one wins and all dependencies are kept
+      flat[name] = {
+        version: flat[name]?.version ?? dependency.version,
+        isRootDep: true,
+        dependencies: { ...flat[name]?.dependencies, ...children },
+      };
+
+      visit(dependency.dependencies);
+    }
+  };
+
+  visit(tree);
+
+  return flat;
+};
 
 /**
  * pnpm packager.
@@ -29,7 +66,7 @@ export class Pnpm implements Packager {
       'ls',
       '--prod', // Only prod dependencies
       '--json',
-      depth ? `--depth=${depth}` : null,
+      `--depth=${depth ?? 'Infinity'}`, // the default only lists the direct dependencies
     ].filter(Predicate.isString);
 
     // If we need to ignore some errors add them here
@@ -42,7 +79,9 @@ export class Pnpm implements Packager {
       const processOutput = await spawnProcess(command, args, { cwd });
       const depJson = processOutput.stdout;
 
-      return JSON.parse(depJson)[0];
+      const [project] = JSON.parse(depJson);
+
+      return { ...project, dependencies: flattenDependencies(project?.dependencies) };
     } catch (err) {
       if (err instanceof SpawnError) {
         // Only exit with an error if we have critical npm errors for 2nd level inside
@@ -95,7 +134,7 @@ export class Pnpm implements Packager {
 
     // the install folder is generated inside the service, which may be part of a pnpm workspace. pnpm ignores such a
     // folder or attaches it to the workspace (rewriting its lockfile) unless it is installed on its own
-    const args = ['install', '--ignore-workspace', '--no-frozen-lockfile', ...extraArgs];
+    const args = ['install', HOISTED_LINKER, '--ignore-workspace', '--no-frozen-lockfile', ...extraArgs];
 
     await spawnProcess(command, args, { cwd });
   }
@@ -103,7 +142,7 @@ export class Pnpm implements Packager {
   async prune(cwd: string) {
     const command = /^win/.test(process.platform) ? 'pnpm.cmd' : 'pnpm';
     // like install, prune must not see the workspace (e.g. its overrides, which make a frozen CI prune fail)
-    const args = ['prune', '--ignore-workspace'];
+    const args = ['prune', HOISTED_LINKER, '--ignore-workspace'];
 
     await spawnProcess(command, args, { cwd });
   }

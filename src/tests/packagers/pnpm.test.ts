@@ -1,5 +1,6 @@
 import type { MockInstance } from 'vitest';
-import { Pnpm } from '../../packagers/pnpm';
+import { Pnpm, flattenDependencies } from '../../packagers/pnpm';
+import { flatDep } from '../../helper';
 import * as utils from '../../utils';
 
 describe('Pnpm Packager', () => {
@@ -18,14 +19,14 @@ describe('Pnpm Packager', () => {
     vi.restoreAllMocks();
   });
 
-  it('should install on its own, ignoring the workspace the install folder may be part of', async () => {
+  it('should install on its own, in a flat node_modules, ignoring the workspace the install folder may be part of', async () => {
     spawnSpy.mockResolvedValueOnce({ stderr: '', stdout: '' });
 
     await pnpm.install(path, ['--config.foo=bar']);
 
     expect(spawnSpy).toHaveBeenCalledWith(
       expectedCommand,
-      ['install', '--ignore-workspace', '--no-frozen-lockfile', '--config.foo=bar'],
+      ['install', '--config.node-linker=hoisted', '--ignore-workspace', '--no-frozen-lockfile', '--config.foo=bar'],
       { cwd: path }
     );
   });
@@ -35,7 +36,11 @@ describe('Pnpm Packager', () => {
 
     await pnpm.prune(path);
 
-    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['prune', '--ignore-workspace'], { cwd: path });
+    expect(spawnSpy).toHaveBeenCalledWith(
+      expectedCommand,
+      ['prune', '--config.node-linker=hoisted', '--ignore-workspace'],
+      { cwd: path }
+    );
   });
 
   it('should call spawnProcess with --ignore-workspace when listing pnpm dependencies', async () => {
@@ -47,9 +52,11 @@ describe('Pnpm Packager', () => {
     await pnpm.getProdDependencies(path);
 
     expect(spawnSpy).toHaveBeenCalledTimes(1);
-    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['--ignore-workspace', 'ls', '--prod', '--json'], {
-      cwd: './',
-    });
+    expect(spawnSpy).toHaveBeenCalledWith(
+      expectedCommand,
+      ['--ignore-workspace', 'ls', '--prod', '--json', '--depth=Infinity'],
+      { cwd: './' }
+    );
   });
 
   it('should call spawnProcess with --ignore-workspace and depth when depth is provided', async () => {
@@ -88,6 +95,66 @@ describe('Pnpm Packager', () => {
 
     const result = await pnpm.getProdDependencies(path);
 
-    expect(result).toStrictEqual(expectedResult);
+    expect(result).toMatchObject({ name: 'serverless-example', version: '1.0.0' });
+    expect(result.dependencies).toStrictEqual({
+      lodash: { version: '4.17.21', isRootDep: true, dependencies: {} },
+    });
+  });
+});
+
+describe('Pnpm Packager whitelist', () => {
+  it('includes the transitive dependencies of an external dependency', async () => {
+    // `pnpm ls --depth=Infinity` is nested and flags nothing, which flatDep alone ignores below the first level
+    const pnpm = new Pnpm();
+    vi.spyOn(utils, 'spawnProcess').mockResolvedValueOnce({
+      stderr: '',
+      stdout: JSON.stringify([
+        {
+          dependencies: {
+            '@middy/core': { version: '7.9.2', dependencies: { '@middy/util': { version: '7.9.2' } } },
+            lodash: { version: '4.17.21' },
+          },
+        },
+      ]),
+    } as never);
+
+    const { dependencies } = await pnpm.getProdDependencies('./');
+
+    expect(flatDep(dependencies ?? {}, ['@middy/core'])).toEqual(['@middy/core', '@middy/util']);
+  });
+});
+
+describe('flattenDependencies', () => {
+  it('lists every package once at the root, with its own dependencies', () => {
+    expect(
+      flattenDependencies({
+        '@middy/core': {
+          version: '7.9.2',
+          dependencies: { '@middy/util': { version: '7.9.2' }, ms: { version: '2.1.3' } },
+        },
+        debug: {
+          version: '4.3.4',
+          dependencies: { ms: { version: '2.1.2', dependencies: { shared: { version: '1.0.0' } } } },
+        },
+      })
+    ).toStrictEqual({
+      '@middy/core': {
+        version: '7.9.2',
+        isRootDep: true,
+        dependencies: {
+          '@middy/util': { version: '7.9.2', isRootDep: true },
+          ms: { version: '2.1.3', isRootDep: true },
+        },
+      },
+      '@middy/util': { version: '7.9.2', isRootDep: true, dependencies: {} },
+      // the first version wins, the dependencies of every version are kept
+      ms: { version: '2.1.3', isRootDep: true, dependencies: { shared: { version: '1.0.0', isRootDep: true } } },
+      debug: { version: '4.3.4', isRootDep: true, dependencies: { ms: { version: '2.1.2', isRootDep: true } } },
+      shared: { version: '1.0.0', isRootDep: true, dependencies: {} },
+    });
+  });
+
+  it('returns an empty tree without dependencies', () => {
+    expect(flattenDependencies(undefined)).toStrictEqual({});
   });
 });

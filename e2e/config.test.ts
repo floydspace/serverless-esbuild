@@ -15,4 +15,11 @@ test('config', () => {
   const hello1Contents = fs.readFileSync(path.join(testArtifactPath, 'hello1.js')).toString();
   expect(hello1Contents).toContain('require("lodash")');
   expect(fs.existsSync(path.join(testArtifactPath, 'node_modules', 'lodash', 'package.json'))).toBe(true);
+
+  // `isin-validator` is external too, its own dependencies are packed next to it in a flat node_modules folder
+  const hello2Contents = fs.readFileSync(path.join(testArtifactPath, 'hello2.js')).toString();
+  expect(hello2Contents).toContain('require("isin-validator")');
+  for (const dependency of ['isin-validator', 'i18n-iso-countries', 'diacritics']) {
+    expect(fs.existsSync(path.join(testArtifactPath, 'node_modules', dependency, 'package.json'))).toBe(true);
+  }
 });

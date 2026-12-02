@@ -5,7 +5,7 @@ module.exports = () => {
     minify: true,
     sourcemap: false,
     keepNames: true,
-    external: ['lodash'],
+    external: ['lodash', 'isin-validator'],
     plugins: [
       {
         name: 'log-lodash',
