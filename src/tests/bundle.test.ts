@@ -1,8 +1,12 @@
 import { build } from 'esbuild';
+import fs from 'fs-extra';
+import os from 'os';
+import path from 'path';
 import pMap from 'p-map';
 import type { PartialDeep } from 'type-fest';
 
 import { bundle } from '../bundle';
+import { writePackage } from './fixtures/metafile';
 
 import type { Configuration, FunctionBuildResult, FunctionEntry } from '../types';
 import type EsbuildServerlessPlugin from '../index';
@@ -512,5 +516,62 @@ describe('buildOption platform neutral', () => {
     } catch (error) {
       expect(error).toHaveProperty('message', expectedError);
     }
+  });
+});
+
+describe('bundledManifest', () => {
+  const functionEntries: FunctionEntry[] = [
+    { entry: 'file1.ts', func: { events: [], handler: 'file1.handler' }, functionAlias: 'func1' },
+  ];
+
+  let root: string;
+
+  const bundleWith = (options: Partial<Configuration>) => {
+    const plugin = esbuildPlugin({ functionEntries });
+    Object.assign(plugin.buildOptions as Configuration, { absWorkingDir: root }, options);
+
+    return bundle.call(plugin).then(() => plugin);
+  };
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'serverless-esbuild-bundle-'));
+    writePackage(root, 'node_modules/ms', { name: 'ms', version: '2.1.3' });
+    vi.mocked(build).mockResolvedValue({
+      metafile: { outputs: { 'out.js': { inputs: { 'node_modules/ms/index.js': { bytesInOutput: 10 } } } } },
+    } as never);
+  });
+
+  afterEach(() => {
+    fs.removeSync(root);
+  });
+
+  it('should enable the metafile and keep the option away from esbuild', async () => {
+    const writeFileSync = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => undefined);
+
+    const plugin = await bundleWith({ bundledManifest: true });
+
+    const options = vi.mocked(build).mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(options.metafile).toBe(true);
+    expect(options).not.toHaveProperty('bundledManifest');
+    expect(plugin.buildResults?.[0]?.bundledPackages).toEqual([
+      { name: 'ms', version: '2.1.3', path: 'node_modules/ms' },
+    ]);
+    // the metafile was only enabled for the manifest, so it is not written to the build folder
+    expect(writeFileSync).not.toHaveBeenCalled();
+  });
+
+  it('should still write the metafile when it is requested too', async () => {
+    const writeFileSync = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => undefined);
+
+    await bundleWith({ bundledManifest: true, metafile: true });
+
+    expect(writeFileSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('should not collect packages when disabled', async () => {
+    const plugin = await bundleWith({});
+
+    expect(plugin.buildResults?.[0]).not.toHaveProperty('bundledPackages');
+    expect(vi.mocked(build).mock.calls[0]?.[0]).not.toHaveProperty('metafile');
   });
 });

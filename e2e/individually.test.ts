@@ -1,3 +1,4 @@
+import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
@@ -67,4 +68,10 @@ test('individually', () => {
   expect(hello2LambdaVersion).toMatchSnapshot({
     Properties: { CodeSha256: expect.any(String) },
   });
+
+  // each zip carries a lockfile with its own dependencies: `lodash` is external in hello1, `semver` is bundled in hello2
+  const yarnLock = (zipName: string) => execSync(`unzip -p ${zipName} yarn.lock`, { cwd: testArtifactPath }).toString();
+
+  expect(yarnLock('hello1.zip')).toMatchSnapshot();
+  expect(yarnLock('hello2.zip')).toMatchSnapshot();
 });

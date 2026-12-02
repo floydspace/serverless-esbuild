@@ -1,6 +1,8 @@
 import * as Predicate from 'effect/Predicate';
 import { isEmpty, reduce, replace, split, startsWith } from 'ramda';
 
+import { uniqueByNameAndVersion } from '../manifest';
+import type { BundledPackage } from '../manifest';
 import type { DependencyMap, JSONObject } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
 import type { Packager } from './packager';
@@ -48,6 +50,10 @@ export const flattenDependencies = (tree: DependencyMap | undefined): Dependency
 export class Pnpm implements Packager {
   get lockfileName() {
     return 'pnpm-lock.yaml';
+  }
+
+  async assertLockfileSupported(_cwd?: string) {
+    // every pnpm version can read the lockfile
   }
 
   get copyPackageSectionNames() {
@@ -167,5 +173,20 @@ export class Pnpm implements Packager {
     }
 
     return moduleVersion;
+  }
+
+  renderLockfile(packages: BundledPackage[]) {
+    const unique = uniqueByNameAndVersion(packages);
+
+    if (unique.length === 0) {
+      return "lockfileVersion: '9.0'\n\npackages: {}\n";
+    }
+
+    return `${[
+      "lockfileVersion: '9.0'",
+      '',
+      'packages:',
+      ...unique.map((pkg) => `  "${pkg.name}@${pkg.version}":`),
+    ].join('\n')}\n`;
   }
 }

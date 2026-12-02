@@ -1,3 +1,8 @@
+import os from 'os';
+import path from 'path';
+
+import fs from 'fs-extra';
+
 import { getModuleVersion, getProdModules } from '../pack-externals';
 
 import type EsbuildServerlessPlugin from '../index';
@@ -24,10 +29,24 @@ describe('pack-externals/getModuleVersion', () => {
 });
 
 describe('pack-externals/getProdModules', () => {
-  const callGetProdModules = (dependencies: Record<string, string>) => {
+  let root: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'serverless-esbuild-pack-externals-'));
+  });
+
+  afterEach(() => {
+    fs.removeSync(root);
+  });
+
+  const callGetProdModules = (
+    dependencies: Record<string, string>,
+    packageJsonPath = path.join(root, 'package.json')
+  ) => {
+    fs.outputJsonSync(path.join(root, 'package.json'), { dependencies });
+
     const warning = vi.fn();
     const plugin = {
-      serverless: { utils: { readFileSync: () => ({ dependencies }) } },
       log: { warning, debug: vi.fn() },
       buildOptions: { exclude: [] },
     } as unknown as EsbuildServerlessPlugin;
@@ -35,7 +54,7 @@ describe('pack-externals/getProdModules', () => {
     const modules = getProdModules.call(
       plugin,
       [{ external: 'not-installed-module' }],
-      'missing/package.json',
+      packageJsonPath,
       'missing/package.json'
     );
 
@@ -54,5 +73,38 @@ describe('pack-externals/getProdModules', () => {
 
     expect(modules).toEqual(['not-installed-module@^1.2.0']);
     expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('should fail when the package.json does not exist', () => {
+    expect(() => callGetProdModules({}, path.join(root, 'missing', 'package.json'))).toThrow(
+      /Cannot find .*missing.package\.json/
+    );
+  });
+});
+
+describe('pack-externals/getProdModules peers', () => {
+  it('should add the non-optional peer dependencies of an installed external module', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'serverless-esbuild-peers-'));
+
+    try {
+      fs.outputJsonSync(path.join(root, 'package.json'), { dependencies: { lib: '^1.0.0', peer: '^2.0.0' } });
+      fs.outputJsonSync(path.join(root, 'node_modules/lib/package.json'), {
+        version: '1.2.3',
+        peerDependencies: { peer: '^2.0.0', optional: '^3.0.0' },
+        peerDependenciesMeta: { optional: { optional: true } },
+      });
+      fs.outputJsonSync(path.join(root, 'node_modules/peer/package.json'), { version: '2.1.0' });
+      const plugin = {
+        log: { warning: vi.fn(), debug: vi.fn() },
+        buildOptions: { exclude: [] },
+      } as unknown as EsbuildServerlessPlugin;
+
+      const packageJsonPath = path.join(root, 'package.json');
+      const modules = getProdModules.call(plugin, [{ external: 'lib' }], packageJsonPath, packageJsonPath);
+
+      expect(modules).toEqual(['lib@^1.0.0', 'peer@^2.0.0']);
+    } finally {
+      fs.removeSync(root);
+    }
   });
 });

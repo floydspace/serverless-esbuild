@@ -2,6 +2,7 @@ import type { MockInstance } from 'vitest';
 import { Pnpm, flattenDependencies } from '../../packagers/pnpm';
 import { flatDep } from '../../helper';
 import * as utils from '../../utils';
+import { packages } from '../fixtures/lockfiles/packages';
 
 describe('Pnpm Packager', () => {
   const pnpm = new Pnpm();
@@ -98,6 +99,20 @@ describe('Pnpm Packager', () => {
     expect(result).toMatchObject({ name: 'serverless-example', version: '1.0.0' });
     expect(result.dependencies).toStrictEqual({
       lodash: { version: '4.17.21', isRootDep: true, dependencies: {} },
+    });
+  });
+
+  describe('renderLockfile', () => {
+    it('renders a pnpm-lock.yaml', async () => {
+      await expect(pnpm.renderLockfile(packages)).toMatchFileSnapshot('../fixtures/lockfiles/pnpm-lock.yaml');
+    });
+
+    it('renders an empty pnpm-lock.yaml', () => {
+      expect(pnpm.renderLockfile([])).toBe("lockfileVersion: '9.0'\n\npackages: {}\n");
+    });
+
+    it('supports every version', async () => {
+      await expect(pnpm.assertLockfileSupported()).resolves.toBeUndefined();
     });
   });
 });

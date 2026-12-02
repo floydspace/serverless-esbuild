@@ -1,6 +1,7 @@
 module.exports = () => {
   return {
     packager: 'pnpm',
+    bundledManifest: true,
     bundle: true,
     minify: true,
     sourcemap: false,

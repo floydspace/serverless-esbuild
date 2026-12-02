@@ -5,7 +5,8 @@
     "start": "sls offline"
   },
   "dependencies": {
-    "isin-validator": "^1.1.1"
+    "isin-validator": "1.1.1",
+    "semver": "7.6.3"
   },
   "devDependencies": {
     "@types/node": "^18.7.21",

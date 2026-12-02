@@ -1,6 +1,7 @@
 import type { WatchOptions } from 'chokidar';
 import type { BuildOptions, BuildResult, Plugin } from 'esbuild';
 import type Serverless from 'serverless';
+import type { BundledPackage } from './manifest/core';
 
 export type ConfigFn = (sls: Serverless) => Partial<Configuration> | Promise<Partial<Configuration>>;
 
@@ -51,6 +52,7 @@ export interface Configuration extends EsbuildOptions {
   skipBuildExcludeFns: string[];
   stripEntryResolveExtensions?: boolean;
   disposeContext?: boolean;
+  bundledManifest?: boolean;
 }
 
 export interface EsbuildFunctionDefinitionHandler extends Serverless.FunctionDefinitionHandler {
@@ -65,8 +67,11 @@ export interface FunctionEntry {
   functionAlias?: string;
 }
 
+export type { BundledPackage };
+
 export interface FunctionBuildResult extends FunctionReference {
   bundlePath: string;
+  bundledPackages?: BundledPackage[];
 }
 
 export interface FunctionReference {
@@ -93,6 +98,7 @@ export interface FileBuildResult {
   entry: string;
   result: OldAPIResult;
   context?: BuildContext | null;
+  bundledPackages?: BundledPackage[];
 }
 
 interface ServeOptions {
@@ -156,12 +162,3 @@ export interface IFile {
 export type IFiles = readonly IFile[];
 
 export type PackagerId = 'npm' | 'pnpm' | 'yarn';
-
-export type PackageJSON = {
-  name: string;
-  version: string;
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-  peerDependencies?: Record<string, string>;
-  [key: string]: unknown;
-};

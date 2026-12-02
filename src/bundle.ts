@@ -1,6 +1,6 @@
 import assert from 'assert';
 import * as Predicate from 'effect/Predicate';
-import type { BuildOptions } from 'esbuild';
+import type { BuildOptions, Metafile } from 'esbuild';
 import * as pkg from 'esbuild';
 import fs from 'fs-extra';
 import pMap from 'p-map';
@@ -10,6 +10,7 @@ import { uniq } from 'ramda';
 import type EsbuildServerlessPlugin from './index';
 import { asArray, assertIsString, isESM } from './helper';
 import type { EsbuildOptions, FileBuildResult, FunctionBuildResult, BuildContext } from './types';
+import { extractBundledPackages } from './manifest';
 import { trimExtension } from './utils';
 
 const getStringArray = (input: unknown): string[] => asArray(input).filter(Predicate.isString);
@@ -44,6 +45,7 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
     'skipBuildExcludeFns',
     'stripEntryResolveExtensions',
     'disposeContext',
+    'bundledManifest',
   ].reduce<Record<string, any>>((options, optionName) => {
     const { [optionName]: _, ...rest } = options;
 
@@ -52,6 +54,7 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
 
   const config: Omit<BuildOptions, 'watch'> = {
     ...esbuildOptions,
+    ...(this.buildOptions?.bundledManifest && { metafile: true }),
     external: [...getStringArray(this.buildOptions?.external), ...(exclude.includes('*') ? [] : exclude)],
     plugins: this.plugins,
   };
@@ -80,6 +83,11 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
     config.outExtension = { '.js': buildOptions.outputFileExtension };
   }
 
+  const getBundledPackages = async (result: { metafile?: Metafile }) =>
+    buildOptions.bundledManifest
+      ? extractBundledPackages(result.metafile, config.absWorkingDir ?? process.cwd())
+      : undefined;
+
   /** Build the files */
   const bundleMapper = async (entry: string): Promise<FileBuildResult> => {
     const bundlePath = entry.slice(0, entry.lastIndexOf('.')) + buildOptions.outputFileExtension;
@@ -90,12 +98,18 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
 
       if (result?.rebuild) {
         await result.rebuild();
-        return { bundlePath, entry, result };
+        return { bundlePath, entry, result, bundledPackages: this.buildCache[entry]?.bundledPackages };
       }
 
       if (context?.rebuild) {
         const rebuild = await context.rebuild();
-        return { bundlePath, entry, context, result: rebuild };
+        return {
+          bundlePath,
+          entry,
+          context,
+          result: rebuild,
+          bundledPackages: await getBundledPackages(rebuild),
+        };
       }
     }
 
@@ -119,14 +133,14 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
       result = await pkg.build(options);
     }
 
-    if (config.metafile) {
+    if (buildOptions.metafile) {
       fs.writeFileSync(
         path.join(buildDirPath, `${trimExtension(entry)}-meta.json`),
         JSON.stringify(result.metafile, null, 2)
       );
     }
 
-    return { bundlePath, entry, result, context };
+    return { bundlePath, entry, result, context, bundledPackages: await getBundledPackages(result) };
   };
 
   // Files can contain multiple handlers for multiple functions, we want to get only the unique ones
@@ -148,13 +162,13 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
   // Map function entries back to bundles
   this.buildResults = this.functionEntries
     .map(({ entry, func, functionAlias }) => {
-      const { bundlePath } = this.buildCache[entry] ?? {};
+      const { bundlePath, bundledPackages } = this.buildCache[entry] ?? {};
 
       if (typeof bundlePath !== 'string' || func === null) {
         return;
       }
 
-      return { bundlePath, func, functionAlias };
+      return { bundlePath, func, functionAlias, ...(bundledPackages && { bundledPackages }) };
     })
     .filter((result): result is FunctionBuildResult => typeof result === 'object');
 

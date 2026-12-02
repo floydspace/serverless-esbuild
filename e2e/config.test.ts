@@ -1,3 +1,4 @@
+import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
@@ -22,4 +23,12 @@ test('config', () => {
   for (const dependency of ['isin-validator', 'i18n-iso-countries', 'diacritics']) {
     expect(fs.existsSync(path.join(testArtifactPath, 'node_modules', dependency, 'package.json'))).toBe(true);
   }
+
+  // `bundledManifest: true` from config.js: each zip carries a pnpm-lock.yaml with its own dependencies,
+  // `lodash` is external in hello1 and `isin-validator` in hello2, which also bundles `semver`
+  const pnpmLock = (zipName: string) =>
+    execSync(`unzip -p ${zipName} pnpm-lock.yaml`, { cwd: testArtifactPath }).toString();
+
+  expect(pnpmLock('hello1.zip')).toMatchSnapshot();
+  expect(pnpmLock('hello2.zip')).toMatchSnapshot();
 });

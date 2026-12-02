@@ -3,6 +3,7 @@ import { NPM } from '../../packagers/npm';
 import type { NpmV6Deps, NpmV7Deps } from '../../packagers/npm';
 import type { DependenciesResult } from '../../types';
 import * as utils from '../../utils';
+import { packages } from '../fixtures/lockfiles/packages';
 
 vi.mock('process');
 describe('NPM Packager', () => {
@@ -1128,5 +1129,23 @@ describe('NPM Packager', () => {
     const result = await npm.getProdDependencies(path);
 
     expect(result).toStrictEqual({ stdout: JSON.stringify(v7depsList) });
+  });
+
+  describe('renderLockfile', () => {
+    it('renders a package-lock.json', async () => {
+      await expect(npm.renderLockfile(packages, { name: 'svc' })).toMatchFileSnapshot(
+        '../fixtures/lockfiles/package-lock.json'
+      );
+    });
+
+    it('renders an empty package-lock.json', () => {
+      expect(JSON.parse(npm.renderLockfile([], { name: 'svc' })).packages).toEqual({
+        '': { name: 'svc', version: '1.0.0' },
+      });
+    });
+
+    it('supports every version', async () => {
+      await expect(npm.assertLockfileSupported(path)).resolves.toBeUndefined();
+    });
   });
 });

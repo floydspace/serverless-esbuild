@@ -15,6 +15,29 @@ afterAll(() => {
 describe('extractFunctionEntries', () => {
   const cwd = process.cwd();
 
+  describe('google', () => {
+    it('should use the main field of the package.json as the entry', () => {
+      vi.mocked(fs.existsSync).mockReturnValue(true);
+      vi.mocked(fs.readFileSync).mockReturnValue('{ "main": "src/server.js" }');
+
+      expect(extractFunctionEntries(cwd, 'google', {})).toStrictEqual([{ entry: 'src/server.ts', func: null }]);
+    });
+
+    it('should use index.ts when the package.json has no main field', () => {
+      vi.mocked(fs.existsSync).mockReturnValue(true);
+      vi.mocked(fs.readFileSync).mockReturnValue('{ "name": "service" }');
+
+      expect(extractFunctionEntries(cwd, 'google', {})).toStrictEqual([{ entry: 'index.ts', func: null }]);
+    });
+
+    it('should fail when the entry does not exist', () => {
+      vi.mocked(fs.existsSync).mockImplementation((p) => String(p).endsWith('package.json'));
+      vi.mocked(fs.readFileSync).mockReturnValue('{ "main": "missing.js" }');
+
+      expect(() => extractFunctionEntries(cwd, 'google', {})).toThrow('Cannot locate entrypoint, missing.ts not found');
+    });
+  });
+
   describe('aws', () => {
     it('should return entries for handlers which reference files in the working directory', () => {
       vi.mocked(fs.existsSync).mockReturnValue(true);

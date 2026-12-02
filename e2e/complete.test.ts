@@ -59,4 +59,7 @@ test('complete', () => {
       CodeSha256: expect.any(String),
     },
   });
+
+  // dependencies bundled by esbuild (`semver`) and installed `external` ones (`isin-validator`)
+  expect(fs.readFileSync(path.join(testArtifactPath, 'package-lock.json')).toString()).toMatchSnapshot();
 });
