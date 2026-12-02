@@ -202,7 +202,7 @@ it('should filter out non esbuild options', async () => {
     bundle: true,
     entryPoints: ['file1.ts'],
     external: ['aws-sdk'],
-    outdir: '/workdir/.esbuild',
+    outdir: path.join('/workdir', '.esbuild'),
     platform: 'node',
     plugins: [],
     target: 'node12',

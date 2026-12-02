@@ -283,18 +283,24 @@ describe('pack', () => {
       await pack.call(createPlugin(true));
 
       expect(manifestOf(zipSpy.mock.calls[0])).toEqual([
-        { localPath: 'package-lock.json', rootPath: '/workdir/.esbuild/.manifests/hello1/package-lock.json' },
+        {
+          localPath: 'package-lock.json',
+          rootPath: path.join('/workdir/.esbuild/.manifests/hello1', 'package-lock.json'),
+        },
       ]);
       expect(manifestOf(zipSpy.mock.calls[1])).toEqual([
-        { localPath: 'package-lock.json', rootPath: '/workdir/.esbuild/.manifests/hello2/package-lock.json' },
+        {
+          localPath: 'package-lock.json',
+          rootPath: path.join('/workdir/.esbuild/.manifests/hello2', 'package-lock.json'),
+        },
       ]);
       expect(writeManifest).toHaveBeenCalledWith(
-        '/workdir/.esbuild/.manifests/hello1',
+        path.join('/workdir/.esbuild/.manifests', 'hello1'),
         'package-lock.json',
         expect.stringContaining('"node_modules/ms"')
       );
       expect(writeManifest).toHaveBeenCalledWith(
-        '/workdir/.esbuild/.manifests/hello2',
+        path.join('/workdir/.esbuild/.manifests', 'hello2'),
         'package-lock.json',
         expect.stringContaining('"node_modules/uuid"')
       );
@@ -310,9 +316,9 @@ describe('pack', () => {
       await pack.call(createPlugin(true));
 
       // no externals are used by the functions, so installed packages are not part of their zips
-      expect(collectInstalledPackages).toHaveBeenCalledWith('/workdir/.esbuild/.build/node_modules');
+      expect(collectInstalledPackages).toHaveBeenCalledWith(path.join('/workdir/.esbuild/.build', 'node_modules'));
       expect(writeManifest).toHaveBeenCalledWith(
-        '/workdir/.esbuild/.manifests/hello1',
+        path.join('/workdir/.esbuild/.manifests', 'hello1'),
         'package-lock.json',
         expect.not.stringContaining('lodash')
       );
@@ -325,10 +331,13 @@ describe('pack', () => {
       await pack.call(createPlugin(false, 'pnpm'));
 
       expect(manifestOf(zipSpy.mock.calls[0])).toEqual([
-        { localPath: 'pnpm-lock.yaml', rootPath: '/workdir/.esbuild/.manifests/__service__/pnpm-lock.yaml' },
+        {
+          localPath: 'pnpm-lock.yaml',
+          rootPath: path.join('/workdir/.esbuild/.manifests/__service__', 'pnpm-lock.yaml'),
+        },
       ]);
       expect(writeManifest).toHaveBeenCalledWith(
-        '/workdir/.esbuild/.manifests/__service__',
+        path.join('/workdir/.esbuild/.manifests', '__service__'),
         'pnpm-lock.yaml',
         ["lockfileVersion: '9.0'", '', 'packages:', '  "ms@2.1.3":', '  "uuid@9.0.0":', ''].join('\n')
       );
@@ -350,7 +359,7 @@ describe('pack', () => {
       } else {
         await expect(packed).resolves.toBeUndefined();
         expect(writeManifest).toHaveBeenCalledWith(
-          '/workdir/.esbuild/.manifests/__service__',
+          path.join('/workdir/.esbuild/.manifests', '__service__'),
           'yarn.lock',
           expect.stringContaining('# yarn lockfile v1')
         );
@@ -432,12 +441,12 @@ describe('pack', () => {
       await pack.call(esbuildPlugin);
 
       expect(zipSpy).toHaveBeenCalledWith(
-        '/workdir/serverless-esbuild/examples/individually/.esbuild/.serverless/hello1.zip',
+        path.join('/workdir/serverless-esbuild/examples/individually/.esbuild', '.serverless', 'hello1.zip'),
         expect.any(Array),
         expect.any(Boolean)
       );
       expect(zipSpy).toHaveBeenCalledWith(
-        '/workdir/serverless-esbuild/examples/individually/.esbuild/.serverless/hello2.zip',
+        path.join('/workdir/serverless-esbuild/examples/individually/.esbuild', '.serverless', 'hello2.zip'),
         expect.any(Array),
         expect.any(Boolean)
       );
@@ -557,7 +566,11 @@ describe('copyPreBuiltResources', () => {
     await copyPreBuiltResources.call(mockEsbuildPlugin);
 
     expect(mockEsbuildPlugin.serverless.service.package.artifact).toEqual(
-      `${mockEsbuildPlugin.workDirPath}${SERVERLESS_FOLDER}/${mockEsbuildPlugin.serverless.service.service}.zip`
+      path.join(
+        mockEsbuildPlugin.workDirPath as string,
+        SERVERLESS_FOLDER,
+        `${mockEsbuildPlugin.serverless.service.service}.zip`
+      )
     );
     expect(fs.copy).toHaveBeenCalledTimes(1);
   });
@@ -571,7 +584,7 @@ describe('copyPreBuiltResources', () => {
     expect(fs.copy).toHaveBeenCalledTimes(2);
     Object.keys(mockEsbuildPlugin.functions).forEach((functionAlias) => {
       const func = mockEsbuildPlugin.functions[functionAlias];
-      expect(func?.package?.artifact).toEqual(`.esbuild/${SERVERLESS_FOLDER}/${functionAlias}.zip`);
+      expect(func?.package?.artifact).toEqual(path.join('.esbuild', SERVERLESS_FOLDER, `${functionAlias}.zip`));
     });
   });
 
@@ -591,7 +604,7 @@ describe('copyPreBuiltResources', () => {
     Object.keys(mockEsbuildPlugin.functions).forEach((functionAlias) => {
       const func = mockEsbuildPlugin.functions[functionAlias] as EsbuildFunctionDefinitionHandler;
       if (func.skipEsbuild) {
-        expect(func?.package?.artifact).toEqual(`.esbuild/${SERVERLESS_FOLDER}/${functionAlias}.zip`);
+        expect(func?.package?.artifact).toEqual(path.join('.esbuild', SERVERLESS_FOLDER, `${functionAlias}.zip`));
       }
     });
   });

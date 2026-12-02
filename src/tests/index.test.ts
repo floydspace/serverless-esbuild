@@ -208,17 +208,15 @@ describe('Move Artifacts', () => {
 
       await plugin.moveArtifacts();
 
-      expect(plugin.functions).toMatchInlineSnapshot(`
-        {
-          "hello1": {
-            "events": [],
-            "handler": "hello1.handler",
-            "package": {
-              "artifact": ".serverless/hello1",
-            },
+      expect(plugin.functions).toEqual({
+        hello1: {
+          events: [],
+          handler: 'hello1.handler',
+          package: {
+            artifact: path.join('.serverless', 'hello1'),
           },
-        }
-      `);
+        },
+      });
     });
   });
 
@@ -230,24 +228,22 @@ describe('Move Artifacts', () => {
 
       await plugin.moveArtifacts();
 
-      expect(plugin.functions).toMatchInlineSnapshot(`
-        {
-          "hello1": {
-            "events": [],
-            "handler": "hello1.handler",
-            "package": {
-              "artifact": ".serverless/hello1",
-            },
+      expect(plugin.functions).toEqual({
+        hello1: {
+          events: [],
+          handler: 'hello1.handler',
+          package: {
+            artifact: path.join('.serverless', 'hello1'),
           },
-          "hello2": {
-            "events": [],
-            "handler": "hello2.handler",
-            "package": {
-              "artifact": ".serverless/hello2",
-            },
+        },
+        hello2: {
+          events: [],
+          handler: 'hello2.handler',
+          package: {
+            artifact: path.join('.serverless', 'hello2'),
           },
-        }
-      `);
+        },
+      });
     });
 
     it('should only update the base path of node functions', async () => {
@@ -265,24 +261,22 @@ describe('Move Artifacts', () => {
 
       await plugin.moveArtifacts();
 
-      expect(plugin.functions).toMatchInlineSnapshot(`
-        {
-          "hello1": {
-            "events": [],
-            "handler": "hello1.handler",
-            "package": {
-              "artifact": ".serverless/hello1",
-            },
+      expect(plugin.functions).toEqual({
+        hello1: {
+          events: [],
+          handler: 'hello1.handler',
+          package: {
+            artifact: path.join('.serverless', 'hello1'),
           },
-          "hello2": {
-            "events": [],
-            "handler": "hello2.handler",
-            "package": {
-              "artifact": ".serverless/hello2",
-            },
+        },
+        hello2: {
+          events: [],
+          handler: 'hello2.handler',
+          package: {
+            artifact: path.join('.serverless', 'hello2'),
           },
-        }
-      `);
+        },
+      });
     });
 
     it('should skip function if skipEsbuild is set to true', async () => {
@@ -302,29 +296,27 @@ describe('Move Artifacts', () => {
 
       await plugin.moveArtifacts();
 
-      expect(plugin.functions).toMatchInlineSnapshot(`
-        {
-          "hello1": {
-            "events": [],
-            "handler": "hello1.handler",
-            "package": {
-              "artifact": ".serverless/hello1",
-            },
+      expect(plugin.functions).toEqual({
+        hello1: {
+          events: [],
+          handler: 'hello1.handler',
+          package: {
+            artifact: path.join('.serverless', 'hello1'),
           },
-          "hello2": {
-            "events": [],
-            "handler": "hello2.handler",
-            "package": {
-              "artifact": ".serverless/hello2",
-            },
+        },
+        hello2: {
+          events: [],
+          handler: 'hello2.handler',
+          package: {
+            artifact: path.join('.serverless', 'hello2'),
           },
-          "hello3": {
-            "events": [],
-            "handler": "hello3.handler",
-            "skipEsbuild": true,
-          },
-        }
-      `);
+        },
+        hello3: {
+          events: [],
+          handler: 'hello3.handler',
+          skipEsbuild: true,
+        },
+      });
 
       expect(plugin.functionEntries).toEqual(
         expect.arrayContaining([
@@ -334,7 +326,7 @@ describe('Move Artifacts', () => {
               events: [],
               handler: 'hello1.handler',
               package: {
-                artifact: '.serverless/hello1',
+                artifact: path.join('.serverless', 'hello1'),
               },
             },
             functionAlias: 'hello1',
@@ -345,7 +337,7 @@ describe('Move Artifacts', () => {
               events: [],
               handler: 'hello2.handler',
               package: {
-                artifact: '.serverless/hello2',
+                artifact: path.join('.serverless', 'hello2'),
               },
             },
             functionAlias: 'hello2',
@@ -368,7 +360,7 @@ describe('Move Artifacts', () => {
 
       await plugin.moveArtifacts();
 
-      expect(plugin.serverless.service.package.artifact).toBe('.serverless/hello');
+      expect(plugin.serverless.service.package.artifact).toBe(path.join('.serverless', 'hello'));
     });
   });
 });

@@ -10,6 +10,7 @@ vi.mock('process');
 describe('Yarn Packager', () => {
   const yarn = new Yarn({});
   const path = './';
+  const expectedCommand = /^win/.test(process.platform) ? 'yarn.cmd' : 'yarn';
 
   let spawnSpy: MockInstance;
 
@@ -31,7 +32,7 @@ describe('Yarn Packager', () => {
     await yarn.getProdDependencies(path);
 
     expect(spawnSpy).toHaveBeenCalledTimes(1);
-    expect(spawnSpy).toHaveBeenCalledWith('yarn', ['list', '--json', '--production'], { cwd: './' });
+    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['list', '--json', '--production'], { cwd: './' });
   });
 
   it('should call spawnProcess with the correct arguments for listing yarn dependencies when depth is provided', async () => {
@@ -43,7 +44,7 @@ describe('Yarn Packager', () => {
     await yarn.getProdDependencies(path, 2);
 
     expect(spawnSpy).toHaveBeenCalledTimes(1);
-    expect(spawnSpy).toHaveBeenCalledWith('yarn', ['list', '--depth=2', '--json', '--production'], {
+    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['list', '--depth=2', '--json', '--production'], {
       cwd: './',
     });
   });

@@ -5,6 +5,7 @@ import * as path from 'path';
 import type { BundledPackage, ProjectInfo } from '../manifest';
 import type { DependenciesResult, DependencyMap, JSONObject, PackagerOptions } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
+import { toPosixPath } from '../utils/path';
 import type { Packager } from './packager';
 
 type NpmV7Map = Record<string, NpmV7Tree>;
@@ -190,7 +191,7 @@ export class NPM implements Packager {
       currentDeps: DependencyMap = rootDeps
     ): DependencyMap => {
       return Object.entries(currentTree).reduce<DependencyMap>((deps, [name, tree]) => {
-        if (tree.path === path.join(basePath, 'node_modules', name)) {
+        if (toPosixPath(tree.path) === toPosixPath(path.join(basePath, 'node_modules', name))) {
           // Module path is in the root folder
 
           // If this isn't the root of the tree

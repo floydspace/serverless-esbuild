@@ -9,6 +9,7 @@ vi.mock('process');
 describe('NPM Packager', () => {
   const npm = new NPM({});
   const path = './';
+  const expectedCommand = /^win/.test(process.platform) ? 'npm.cmd' : 'npm';
 
   let spawnSpy: MockInstance;
 
@@ -29,7 +30,7 @@ describe('NPM Packager', () => {
     await npm.getProdDependencies(path);
 
     expect(spawnSpy).toHaveBeenCalledTimes(2);
-    expect(spawnSpy).toHaveBeenCalledWith('npm', ['--version'], { cwd: './' });
+    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['--version'], { cwd: './' });
   });
 
   it('should call spawnProcess with the correct arguments for listing dependencies on npm', async () => {
@@ -40,7 +41,7 @@ describe('NPM Packager', () => {
     await npm.getProdDependencies(path);
 
     expect(spawnSpy).toHaveBeenCalledTimes(2);
-    expect(spawnSpy).toHaveBeenCalledWith('npm', ['ls', '-json', '-prod', '-long'], { cwd: './' });
+    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['ls', '-json', '-prod', '-long'], { cwd: './' });
   });
 
   it('should call spawnProcess with the correct arguments for listing dependencies on npm v7', async () => {
@@ -51,7 +52,7 @@ describe('NPM Packager', () => {
     await npm.getProdDependencies(path);
 
     expect(spawnSpy).toHaveBeenCalledTimes(2);
-    expect(spawnSpy).toHaveBeenCalledWith('npm', ['ls', '-json', '--omit=dev', '-long', '-all'], {
+    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['ls', '-json', '--omit=dev', '-long', '-all'], {
       cwd: './',
     });
   });
@@ -64,7 +65,7 @@ describe('NPM Packager', () => {
     await npm.getProdDependencies(path, 2);
 
     expect(spawnSpy).toHaveBeenCalledTimes(2);
-    expect(spawnSpy).toHaveBeenCalledWith('npm', ['ls', '-json', '-prod', '-long', '-depth=2'], {
+    expect(spawnSpy).toHaveBeenCalledWith(expectedCommand, ['ls', '-json', '-prod', '-long', '-depth=2'], {
       cwd: './',
     });
   });

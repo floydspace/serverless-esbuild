@@ -3,8 +3,8 @@ import os from 'os';
 import path from 'path';
 
 import { extractFunctionEntries, flatDep, getDepsFromBundle, isESM, stripEntryResolveExtensions } from '../helper';
-
 import type { Configuration, DependencyMap, IFile } from '../types';
+import { toPosixPath } from '../utils/path';
 
 vi.mock('fs-extra');
 
@@ -70,7 +70,7 @@ describe('extractFunctionEntries', () => {
 
     it('should return entries for handlers which reference directories that contain index files', () => {
       vi.mocked(fs.existsSync).mockImplementation((fPath) => {
-        return typeof fPath !== 'string' || fPath.endsWith('/index.ts');
+        return typeof fPath !== 'string' || toPosixPath(fPath).endsWith('/index.ts');
       });
 
       const functionDefinitions = {
@@ -304,7 +304,7 @@ describe('extractFunctionEntries', () => {
 
     it('should return entries for handlers which reference directories that contain index files', () => {
       vi.mocked(fs.existsSync).mockImplementation((fPath) => {
-        return typeof fPath !== 'string' || fPath.endsWith('/index.ts');
+        return typeof fPath !== 'string' || toPosixPath(fPath).endsWith('/index.ts');
       });
 
       const functionDefinitions = {
