@@ -3,7 +3,8 @@ import { dual, pipe } from 'effect/Function';
 import { rebasePath } from './path';
 
 // Helpers for the version of a dependency, which is the string in the `dependencies` of a package.json or a lockfile:
-// a semver range, a tag, or a reference to a file such as `file:../lib`. They do not compare or parse semver versions.
+// a semver range, a tag, or a reference to a file such as `file:../lib`. And for the package specifier `name@version`,
+// which can have a scope: `@scope/name@1.2.3`. They do not compare or parse semver versions.
 
 // What counts as a path in a version follows npm (`isFileSpec` of npm-package-arg): a version is a path when it starts
 // with `file:` or with a dot. Any other version, such as `lib` or `latest`, is a version name, a tag or an alias.
@@ -62,3 +63,43 @@ export const rebaseFileReferences = (pathToPackageRoot: string, version: string)
   isRelativePath(version)
     ? pipe(version, rebasePath(pathToPackageRoot), asPlainPath)
     : rebaseFileProtocol(pathToPackageRoot, version);
+
+/**
+ * Splits a package specifier into the name and the version. The name can have a scope.
+ * The version is an empty string when the specifier has none, so a missing version (`lodash`) and an empty one
+ * (`lodash@`) cannot be told apart, and `formatPackageSpec` gives `lodash@` for both.
+ */
+export const parsePackageSpec = (spec: string): { name: string; version: string } => {
+  /*
+   * This regex supports these cases:
+   * - package@version (single '@' is the separator) => returns 'package'
+   * - @org/package@version ('@' for org name and version separator) => returns '@org/package'
+   * - @org/package@git+ssh://git@github.com/org/package (last '@' is not a name / version separator) => returns '@org/package'
+   */
+  const packageNameMatch = spec.match(/^(@[^@]+|[^@]+)/);
+
+  if (!packageNameMatch) {
+    return {
+      name: spec,
+      version: '',
+    };
+  }
+
+  // Everything after the name is the version (separated by a single '@'):
+  const versionStartIndex = packageNameMatch[0].length + 1;
+
+  return {
+    name: packageNameMatch[0],
+    version: spec.slice(versionStartIndex),
+  };
+};
+
+/** Puts the name and the version of a package together as a package specifier, the opposite of `parsePackageSpec` */
+export const formatPackageSpec = (name: string, version: string) => `${name}@${version}`;
+
+// `workspace:` and `catalog:` versions are defined by a workspace, so only that workspace can resolve them
+const WORKSPACE_PROTOCOLS = ['catalog:', 'workspace:'];
+
+/** A version that uses the `workspace:` or the `catalog:` protocol */
+export const isWorkspaceProtocol = (version: string | undefined): version is string =>
+  !!version && WORKSPACE_PROTOCOLS.some((protocol) => version.startsWith(protocol));

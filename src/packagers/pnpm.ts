@@ -5,7 +5,7 @@ import { uniqueByNameAndVersion } from '../manifest';
 import type { BundledPackage } from '../manifest';
 import type { DependencyMap, JSONObject } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
-import { rebaseFileProtocol } from '../utils/version';
+import { formatPackageSpec, rebaseFileProtocol } from '../utils/version';
 import type { Packager } from './packager';
 
 // A flat `node_modules` folder, like npm creates. pnpm links the dependencies of a package inside its `.pnpm` store and
@@ -177,7 +177,7 @@ export class Pnpm implements Packager {
       "lockfileVersion: '9.0'",
       '',
       'packages:',
-      ...unique.map((pkg) => `  "${pkg.name}@${pkg.version}":`),
+      ...unique.map((pkg) => `  "${formatPackageSpec(pkg.name, pkg.version)}":`),
     ].join('\n')}\n`;
   }
 }

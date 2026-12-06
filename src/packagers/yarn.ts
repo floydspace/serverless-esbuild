@@ -6,6 +6,7 @@ import { uniqueByNameAndVersion } from '../manifest';
 import type { BundledPackage } from '../manifest';
 import type { DependenciesResult, DependencyMap, PackagerOptions } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
+import { formatPackageSpec, parsePackageSpec } from '../utils/version';
 import type { Packager } from './packager';
 
 interface YarnTree {
@@ -25,31 +26,6 @@ export interface YarnDeps {
 }
 
 const quoteLockfileKey = (key: string) => (/^[\w.-]+@[\w.-]+$/.test(key) ? key : JSON.stringify(key));
-
-const getNameAndVersion = (name: string): { name: string; version: string } => {
-  /*
-   * This regex supports these cases:
-   * - package@version (single '@' is the separator) => returns 'package'
-   * - @org/package@version ('@' for org name and version separator) => returns '@org/package'
-   * - @org/package@git+ssh://git@github.com/org/package (last '@' is not a name / version separator) => returns '@org/package'
-   */
-  const packageNameMatch = name.match(/^(@[^@]+|[^@]+)/);
-
-  if (!packageNameMatch) {
-    return {
-      name,
-      version: '',
-    };
-  }
-
-  // Everything after the name is the version (separated by a single '@'):
-  const versionStartIndex = packageNameMatch[0].length + 1;
-
-  return {
-    name: packageNameMatch[0],
-    version: name.slice(versionStartIndex),
-  };
-};
 
 /**
  * Yarn packager.
@@ -142,7 +118,7 @@ export class Yarn implements Packager {
 
     // Produces a version map for the modules present in our root node_modules folder
     const rootDependencies = rootTree.reduce<DependencyMap>((deps, tree) => {
-      const { name, version } = getNameAndVersion(tree.name);
+      const { name, version } = parsePackageSpec(tree.name);
 
       // eslint-disable-next-line no-param-reassign
       deps[name] ??= {
@@ -154,7 +130,7 @@ export class Yarn implements Packager {
 
     const convertTrees = (trees: YarnTree[]): DependencyMap => {
       return trees.reduce<DependencyMap>((deps, tree) => {
-        const { name, version } = getNameAndVersion(tree.name);
+        const { name, version } = parsePackageSpec(tree.name);
 
         const dependency = rootDependencies[name];
 
@@ -304,7 +280,7 @@ export class Yarn implements Packager {
       '',
       '',
       ...uniqueByNameAndVersion(packages).map(
-        (pkg) => `${quoteLockfileKey(`${pkg.name}@${pkg.version}`)}:\n  version "${pkg.version}"\n`
+        (pkg) => `${quoteLockfileKey(formatPackageSpec(pkg.name, pkg.version))}:\n  version "${pkg.version}"\n`
       ),
     ]
       .join('\n')

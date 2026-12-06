@@ -1,7 +1,14 @@
 import { pipe } from 'effect/Function';
 
 import { rebasePath } from '../utils/path';
-import { mapFilePath, rebaseFileProtocol, rebaseFileReferences } from '../utils/version';
+import {
+  formatPackageSpec,
+  isWorkspaceProtocol,
+  mapFilePath,
+  parsePackageSpec,
+  rebaseFileProtocol,
+  rebaseFileReferences,
+} from '../utils/version';
 
 describe('mapFilePath', () => {
   const addParent = (filePath: string) => `../${filePath}`;
@@ -137,5 +144,85 @@ describe('rebaseFileReferences keeps a path a path', () => {
     ['packages/app', 'file:../lib', 'file:packages/lib'],
   ])('should not add a dot to a file: version, rebasing %p onto the root %p', (root, version, expected) => {
     expect(rebaseFileReferences(root, version)).toEqual(expected);
+  });
+});
+
+describe('isWorkspaceProtocol', () => {
+  it.each(['catalog:', 'catalog:frontend', 'workspace:*', 'workspace:^', 'workspace:../lib'])(
+    'should be true for %s',
+    (version) => {
+      expect(isWorkspaceProtocol(version)).toBe(true);
+    }
+  );
+
+  it.each(['^1.2.0', '1.2.3', 'latest', 'file:../lib', 'npm:alias@1', 'catalog', 'workspace', '', undefined])(
+    'should be false for %p',
+    (version) => {
+      expect(isWorkspaceProtocol(version)).toBe(false);
+    }
+  );
+});
+
+describe('parsePackageSpec', () => {
+  it.each([
+    ['lodash@4.17.21', 'lodash', '4.17.21'],
+    ['lodash@^1.0.0', 'lodash', '^1.0.0'],
+    ['lodash@file:../lib', 'lodash', 'file:../lib'],
+    ['lodash@npm:other@1.0.0', 'lodash', 'npm:other@1.0.0'],
+    ['@org/package@1.2.3', '@org/package', '1.2.3'],
+    ['@org/package@^1.0.0 || ^2.0.0', '@org/package', '^1.0.0 || ^2.0.0'],
+  ])('should split %s into the name and the version', (spec, name, version) => {
+    expect(parsePackageSpec(spec)).toEqual({ name, version });
+  });
+
+  it('should not take the @ of a git url for the separator of the version', () => {
+    expect(parsePackageSpec('package@git+ssh://git@github.com/org/package')).toEqual({
+      name: 'package',
+      version: 'git+ssh://git@github.com/org/package',
+    });
+    expect(parsePackageSpec('@org/package@git+ssh://git@github.com/org/package')).toEqual({
+      name: '@org/package',
+      version: 'git+ssh://git@github.com/org/package',
+    });
+  });
+
+  it.each([
+    ['lodash', 'lodash'],
+    ['@org/package', '@org/package'],
+    ['lodash@', 'lodash'],
+    ['@org/package@', '@org/package'],
+  ])('should return an empty version for %s, which has none', (spec, name) => {
+    expect(parsePackageSpec(spec)).toEqual({ name, version: '' });
+  });
+
+  it.each(['', '@'])('should return the specifier %p as the name, because it has no name to split', (spec) => {
+    expect(parsePackageSpec(spec)).toEqual({ name: spec, version: '' });
+  });
+});
+
+describe('formatPackageSpec', () => {
+  it('should put the name and the version together', () => {
+    expect(formatPackageSpec('lodash', '4.17.21')).toEqual('lodash@4.17.21');
+    expect(formatPackageSpec('@org/package', '1.2.3')).toEqual('@org/package@1.2.3');
+  });
+
+  it.each([
+    ['lodash', '4.17.21'],
+    ['@org/package', '1.2.3'],
+    ['@org/package', 'git+ssh://git@github.com/org/package'],
+    ['lodash', 'file:../lib'],
+  ])('should be the opposite of parsePackageSpec for %s and %s', (name, version) => {
+    expect(parsePackageSpec(formatPackageSpec(name, version))).toEqual({ name, version });
+  });
+
+  // a missing and an empty version both parse to an empty version, so formatting cannot bring `lodash` back
+  it.each([
+    ['lodash', 'lodash@'],
+    ['@org/package', '@org/package@'],
+    ['lodash@', 'lodash@'],
+  ])('should format the parsed specifier %s as %s', (spec, expected) => {
+    const { name, version } = parsePackageSpec(spec);
+
+    expect(formatPackageSpec(name, version)).toEqual(expected);
   });
 });

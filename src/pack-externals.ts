@@ -15,7 +15,7 @@ import type EsbuildServerlessPlugin from './index';
 import type { JSONObject } from './types';
 import { assertIsString } from './helper';
 import { readPackageJsonFileSync } from './utils/package-json';
-import { rebaseFileReferences } from './utils/version';
+import { formatPackageSpec, isWorkspaceProtocol, parsePackageSpec, rebaseFileReferences } from './utils/version';
 import type { PackageJson } from './utils/package-json';
 
 /**
@@ -23,22 +23,14 @@ import type { PackageJson } from './utils/package-json';
  */
 function addModulesToPackageJson(externalModules: string[], packageJson: JSONObject, pathToPackageRoot: string) {
   R.forEach((externalModule) => {
-    const splitModule = R.split('@', externalModule);
-
-    // If we have a scoped module we have to re-add the @
-    if (R.startsWith('@', externalModule)) {
-      splitModule.splice(0, 1);
-      splitModule[0] = `@${splitModule[0]}`;
-    }
-
-    const dependencyName = R.head(splitModule);
+    const { name: dependencyName, version } = parsePackageSpec(externalModule);
 
     if (!dependencyName) {
       return;
     }
 
     // We have to rebase file references to the target package.json
-    const moduleVersion = rebaseFileReferences(pathToPackageRoot, R.join('@', R.tail(splitModule)));
+    const moduleVersion = rebaseFileReferences(pathToPackageRoot, version);
 
     // eslint-disable-next-line no-param-reassign
     packageJson.dependencies = packageJson.dependencies || {};
@@ -47,17 +39,12 @@ function addModulesToPackageJson(externalModules: string[], packageJson: JSONObj
   }, externalModules);
 }
 
-// npm can't install these outside the workspace that defines them, so use the installed module's version instead
-const WORKSPACE_ONLY_PROTOCOLS = ['catalog:', 'workspace:'];
-
-const isWorkspaceOnlyVersion = (version: string | undefined): version is string =>
-  !!version && WORKSPACE_ONLY_PROTOCOLS.some((protocol) => version.startsWith(protocol));
-
+// npm can't install a version that only a workspace resolves outside that workspace, so use the installed version
 export function getModuleVersion(
   dependencyVersion: string | undefined,
   installedVersion: string | undefined
 ): string | undefined {
-  if (isWorkspaceOnlyVersion(dependencyVersion)) {
+  if (isWorkspaceProtocol(dependencyVersion)) {
     return installedVersion;
   }
 
@@ -157,14 +144,16 @@ export function getProdModules(
     const dependencyVersion = packageJson.dependencies?.[externalModule.external];
     const moduleVersion = getModuleVersion(dependencyVersion, modulePackage.version);
 
-    if (isWorkspaceOnlyVersion(dependencyVersion) && !moduleVersion) {
+    if (isWorkspaceProtocol(dependencyVersion) && !moduleVersion) {
       this.log.warning(
         `WARNING: Could not resolve '${dependencyVersion}' for '${externalModule.external}' because the module is not installed. The latest version will be packed instead.`
       );
     }
 
     // add dep with version if we have it - versionless otherwise
-    prodModules.push(moduleVersion ? `${externalModule.external}@${moduleVersion}` : externalModule.external);
+    prodModules.push(
+      moduleVersion ? formatPackageSpec(externalModule.external, moduleVersion) : externalModule.external
+    );
 
     // Check if the module has any peer dependencies and include them too
     try {
