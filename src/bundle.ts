@@ -1,5 +1,5 @@
 import assert from 'assert';
-import * as Predicate from 'effect/Predicate';
+import * as Arr from 'effect/Array';
 import type { BuildOptions, Metafile } from 'esbuild';
 import * as pkg from 'esbuild';
 import fs from 'fs-extra';
@@ -8,12 +8,10 @@ import path from 'path';
 import { uniq } from 'ramda';
 
 import type EsbuildServerlessPlugin from './index';
-import { asArray, assertIsString, isESM } from './helper';
+import { assertIsString, isESM } from './helper';
 import type { EsbuildOptions, FileBuildResult, FunctionBuildResult, BuildContext } from './types';
 import { extractBundledPackages } from './manifest';
 import { trimExtension } from './utils';
-
-const getStringArray = (input: unknown): string[] => asArray(input).filter(Predicate.isString);
 
 export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
   assert(this.buildOptions, 'buildOptions is not defined');
@@ -22,7 +20,7 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
 
   this.log.verbose(`Compiling to ${this.buildOptions?.target} bundle with esbuild...`);
 
-  const exclude = getStringArray(this.buildOptions?.exclude);
+  const exclude = Arr.ensure(this.buildOptions?.exclude ?? []);
 
   // esbuild v0.7.0 introduced config options validation, so I have to delete plugin specific options from esbuild config.
   const esbuildOptions: EsbuildOptions = [
@@ -55,7 +53,7 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
   const config: Omit<BuildOptions, 'watch'> = {
     ...esbuildOptions,
     ...(this.buildOptions?.bundledManifest && { metafile: true }),
-    external: [...getStringArray(this.buildOptions?.external), ...(exclude.includes('*') ? [] : exclude)],
+    external: [...Arr.ensure(this.buildOptions?.external ?? []), ...(exclude.includes('*') ? [] : exclude)],
     plugins: this.plugins,
   };
 

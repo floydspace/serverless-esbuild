@@ -1,4 +1,5 @@
 import assert, { AssertionError } from 'assert';
+import * as Arr from 'effect/Array';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 import os from 'os';
@@ -7,7 +8,6 @@ import path from 'path';
 import { parse } from 'acorn';
 import { simple as simpleWalk } from 'acorn-walk';
 import fs from 'fs-extra';
-import { uniq } from 'ramda';
 
 import type Serverless from 'serverless';
 import type ServerlessPlugin from 'serverless/classes/Plugin';
@@ -15,10 +15,7 @@ import type { Configuration, DependencyMap, FunctionEntry, IFile } from './types
 import type { EsbuildFunctionDefinitionHandler } from './types';
 import { DEFAULT_EXTENSIONS } from './constants';
 import { readPackageJsonSync } from './utils/package-json';
-
-export function asArray<T>(data: T | T[]): T[] {
-  return Array.isArray(data) ? data : [data];
-}
+import { toPosixPath } from './utils/path';
 
 export function assertIsString(input: unknown, message = 'input is not a string'): asserts input is string {
   if (!Predicate.isString(input)) {
@@ -81,7 +78,7 @@ export function extractFunctionEntries(
           return {
             func,
             functionAlias,
-            entry: os.platform() === 'win32' ? entry.replace(/\\/g, '/') : entry,
+            entry: os.platform() === 'win32' ? toPosixPath(entry) : entry,
           };
         }
         if (fs.existsSync(path.join(cwd, path.join(fileName, 'index') + extension))) {
@@ -90,7 +87,7 @@ export function extractFunctionEntries(
           return {
             func,
             functionAlias,
-            entry: os.platform() === 'win32' ? entry.replace(/\\/g, '/') : entry,
+            entry: os.platform() === 'win32' ? toPosixPath(entry) : entry,
           };
         }
       }
@@ -213,7 +210,7 @@ export const getDepsFromBundle = (bundlePath: string, useESM: boolean): string[]
 
   const baseDeps = deps.map(getBaseDep).filter(Predicate.isString);
 
-  return uniq(baseDeps);
+  return Arr.dedupe(baseDeps);
 };
 
 export const doSharePath = (child: string, parent: string): boolean => {
