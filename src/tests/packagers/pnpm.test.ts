@@ -102,6 +102,32 @@ describe('Pnpm Packager', () => {
     });
   });
 
+  describe('rebaseLockfile', () => {
+    it('should rebase a file: version relative to the package root', () => {
+      expect(pnpm.rebaseLockfile('../..', { version: 'file:lib' })).toEqual({ version: 'file:../../lib' });
+      expect(pnpm.rebaseLockfile('../..', { version: 'file:../lib' })).toEqual({ version: 'file:../../../lib' });
+      expect(pnpm.rebaseLockfile('../..', { version: 'file:./lib' })).toEqual({ version: 'file:../../lib' });
+      expect(pnpm.rebaseLockfile('../..', { version: 'file:a' })).toEqual({ version: 'file:../../a' });
+    });
+
+    it('should keep a version that is not a relative file reference', () => {
+      expect(pnpm.rebaseLockfile('../..', { version: '1.2.3' })).toEqual({ version: '1.2.3' });
+      expect(pnpm.rebaseLockfile('../..', { version: '^1.0.0' })).toEqual({ version: '^1.0.0' });
+      expect(pnpm.rebaseLockfile('../..', { version: 'file:/abs/lib' })).toEqual({ version: 'file:/abs/lib' });
+      expect(pnpm.rebaseLockfile('../..', { version: 'file:C:\\lib' })).toEqual({ version: 'file:C:\\lib' });
+      expect(pnpm.rebaseLockfile('../..', { version: './lib' })).toEqual({ version: './lib' });
+      expect(pnpm.rebaseLockfile('../..', { version: '../lib' })).toEqual({ version: '../lib' });
+    });
+
+    it('should use forward slashes when the package root has Windows separators', () => {
+      expect(pnpm.rebaseLockfile('..\\..', { version: 'file:lib' })).toEqual({ version: 'file:../../lib' });
+    });
+
+    it('should return a lockfile without a version as it is', () => {
+      expect(pnpm.rebaseLockfile('../..', { name: 'lib' })).toEqual({ name: 'lib' });
+    });
+  });
+
   describe('renderLockfile', () => {
     it('renders a pnpm-lock.yaml', async () => {
       await expect(pnpm.renderLockfile(packages)).toMatchFileSnapshot('../fixtures/lockfiles/pnpm-lock.yaml');

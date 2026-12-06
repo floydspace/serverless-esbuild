@@ -15,21 +15,8 @@ import type EsbuildServerlessPlugin from './index';
 import type { JSONObject } from './types';
 import { assertIsString } from './helper';
 import { readPackageJsonFileSync } from './utils/package-json';
+import { rebaseFileReferences } from './utils/version';
 import type { PackageJson } from './utils/package-json';
-
-function rebaseFileReferences(pathToPackageRoot: string, moduleVersion: string) {
-  if (/^(?:file:[^/]{2}|\.\/|\.\.\/)/.test(moduleVersion)) {
-    const filePath = R.replace(/^file:/, '', moduleVersion);
-
-    return R.replace(
-      /\\/g,
-      '/',
-      `${R.startsWith('file:', moduleVersion) ? 'file:' : ''}${pathToPackageRoot}/${filePath}`
-    );
-  }
-
-  return moduleVersion;
-}
 
 /**
  * Add the given modules to a package json's dependencies.

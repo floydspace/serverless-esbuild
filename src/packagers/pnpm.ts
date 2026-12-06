@@ -1,10 +1,11 @@
 import * as Predicate from 'effect/Predicate';
-import { isEmpty, reduce, replace, split, startsWith } from 'ramda';
+import { isEmpty, reduce, split, startsWith } from 'ramda';
 
 import { uniqueByNameAndVersion } from '../manifest';
 import type { BundledPackage } from '../manifest';
 import type { DependencyMap, JSONObject } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
+import { rebaseFileProtocol } from '../utils/version';
 import type { Packager } from './packager';
 
 // A flat `node_modules` folder, like npm creates. pnpm links the dependencies of a package inside its `.pnpm` store and
@@ -123,7 +124,7 @@ export class Pnpm implements Packager {
   rebaseLockfile(pathToPackageRoot: string, lockfile: JSONObject) {
     if (lockfile.version) {
       // eslint-disable-next-line no-param-reassign
-      lockfile.version = this._rebaseFileReferences(pathToPackageRoot, lockfile.version);
+      lockfile.version = rebaseFileProtocol(pathToPackageRoot, lockfile.version);
     }
 
     if (lockfile.dependencies) {
@@ -163,16 +164,6 @@ export class Pnpm implements Packager {
         return spawnProcess(command, args, { cwd });
       })
     );
-  }
-
-  private _rebaseFileReferences(pathToPackageRoot: string, moduleVersion: string) {
-    if (/^file:[^/]{2}/.test(moduleVersion)) {
-      const filePath = replace(/^file:/, '', moduleVersion);
-
-      return replace(/\\/g, '/', `file:${pathToPackageRoot}/${filePath}`);
-    }
-
-    return moduleVersion;
   }
 
   renderLockfile(packages: BundledPackage[]) {

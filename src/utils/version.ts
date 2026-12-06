@@ -1,0 +1,64 @@
+import { dual, pipe } from 'effect/Function';
+
+import { rebasePath } from './path';
+
+// Helpers for the version of a dependency, which is the string in the `dependencies` of a package.json or a lockfile:
+// a semver range, a tag, or a reference to a file such as `file:../lib`. They do not compare or parse semver versions.
+
+// What counts as a path in a version follows npm (`isFileSpec` of npm-package-arg): a version is a path when it starts
+// with `file:` or with a dot. Any other version, such as `lib` or `latest`, is a version name, a tag or an alias.
+const FILE_PROTOCOL = 'file:';
+
+/**
+ * Applies a function to the path of a version that uses the `file:` protocol and keeps the protocol, so `file:lib` and
+ * a function that adds `../` give `file:../lib`. Any other version is returned as it is, without calling the function.
+ *
+ * It can be used as data first, `mapFilePath(version, f)`, and as data last, `pipe(version, mapFilePath(f))`.
+ */
+export const mapFilePath: {
+  (f: (filePath: string) => string): (version: string) => string;
+  (version: string, f: (filePath: string) => string): string;
+} = dual(2, (version: string, f: (filePath: string) => string) =>
+  version.startsWith(FILE_PROTOCOL) ? `${FILE_PROTOCOL}${f(version.slice(FILE_PROTOCOL.length))}` : version
+);
+
+// a path that starts with a slash or, on Windows, with a drive letter, is absolute
+const isAbsolutePath = (filePath: string) => filePath.startsWith('/') || /^[A-Za-z]:/.test(filePath);
+
+// `file:lib`, `file:./lib` and `file:../lib` are relative, `file:/abs/lib` and `file:C:\lib` are not
+const isRelativeFileProtocol = (version: string) => {
+  if (!version.startsWith(FILE_PROTOCOL)) {
+    return false;
+  }
+
+  const filePath = version.slice(FILE_PROTOCOL.length);
+
+  return filePath !== '' && !isAbsolutePath(filePath);
+};
+
+// the shorthand of a relative file dependency in a package.json: `./lib` and `../lib`
+const isRelativePath = (version: string) => version.startsWith('.');
+
+// without the `file:` protocol, only a path that starts with a dot is a path: `lib` is a tag and `packages/lib` is a git
+// shorthand. So a normalized path, which can lose its dot, gets it back.
+const asPlainPath = (filePath: string) => (isRelativePath(filePath) ? filePath : `./${filePath}`);
+
+/**
+ * Rebases a version that uses the `file:` protocol with a relative path, such as `file:lib`, `file:./lib` or
+ * `file:../lib`, so it is relative to `pathToPackageRoot`. Any other version is returned as it is, which includes an
+ * absolute path such as `file:/abs/lib` and the plain paths `./lib` and `../lib`. These are the file versions that a
+ * lockfile contains.
+ */
+export const rebaseFileProtocol = (pathToPackageRoot: string, version: string): string =>
+  isRelativeFileProtocol(version) ? mapFilePath(version, rebasePath(pathToPackageRoot)) : version;
+
+/**
+ * Rebases a dependency of a package.json that points to a file, so it is relative to `pathToPackageRoot`. That is the
+ * `file:` protocol, see `rebaseFileProtocol`, and a plain path that starts with a dot, such as `./lib` and `../lib`.
+ * A plain path is rebased without a `file:` prefix and still starts with a dot, so it stays a path. Any other version,
+ * such as a semver range, a tag or an absolute path, is returned as it is.
+ */
+export const rebaseFileReferences = (pathToPackageRoot: string, version: string): string =>
+  isRelativePath(version)
+    ? pipe(version, rebasePath(pathToPackageRoot), asPlainPath)
+    : rebaseFileProtocol(pathToPackageRoot, version);

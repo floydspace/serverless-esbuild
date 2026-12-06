@@ -1165,6 +1165,32 @@ describe('NPM Packager', () => {
     expect(result).toStrictEqual({ stdout: JSON.stringify(v7depsList) });
   });
 
+  describe('rebaseLockfile', () => {
+    it('should rebase a file: version relative to the package root', () => {
+      expect(npm.rebaseLockfile('../..', { version: 'file:lib' })).toEqual({ version: 'file:../../lib' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:../lib' })).toEqual({ version: 'file:../../../lib' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:./lib' })).toEqual({ version: 'file:../../lib' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:a' })).toEqual({ version: 'file:../../a' });
+    });
+
+    it('should keep a version that is not a relative file reference', () => {
+      expect(npm.rebaseLockfile('../..', { version: '1.2.3' })).toEqual({ version: '1.2.3' });
+      expect(npm.rebaseLockfile('../..', { version: '^1.0.0' })).toEqual({ version: '^1.0.0' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:/abs/lib' })).toEqual({ version: 'file:/abs/lib' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:C:\\lib' })).toEqual({ version: 'file:C:\\lib' });
+      expect(npm.rebaseLockfile('../..', { version: './lib' })).toEqual({ version: './lib' });
+      expect(npm.rebaseLockfile('../..', { version: '../lib' })).toEqual({ version: '../lib' });
+    });
+
+    it('should use forward slashes when the package root has Windows separators', () => {
+      expect(npm.rebaseLockfile('..\\..', { version: 'file:lib' })).toEqual({ version: 'file:../../lib' });
+    });
+
+    it('should return a lockfile without a version as it is', () => {
+      expect(npm.rebaseLockfile('../..', { name: 'lib' })).toEqual({ name: 'lib' });
+    });
+  });
+
   describe('renderLockfile', () => {
     it('renders a package-lock.json', async () => {
       await expect(npm.renderLockfile(packages, { name: 'svc' })).toMatchFileSnapshot(

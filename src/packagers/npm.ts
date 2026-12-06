@@ -1,11 +1,12 @@
 import * as Predicate from 'effect/Predicate';
-import { any, isEmpty, replace, split, startsWith, takeWhile } from 'ramda';
+import { any, isEmpty, split, startsWith, takeWhile } from 'ramda';
 import * as path from 'path';
 
 import type { BundledPackage, ProjectInfo } from '../manifest';
 import type { DependenciesResult, DependencyMap, JSONObject, PackagerOptions } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
 import { isSamePath } from '../utils/path';
+import { rebaseFileProtocol } from '../utils/version';
 import type { Packager } from './packager';
 
 type NpmV7Map = Record<string, NpmV7Tree>;
@@ -269,7 +270,7 @@ export class NPM implements Packager {
   rebaseLockfile(pathToPackageRoot: string, lockfile: JSONObject) {
     if (lockfile.version) {
       // eslint-disable-next-line no-param-reassign
-      lockfile.version = this._rebaseFileReferences(pathToPackageRoot, lockfile.version);
+      lockfile.version = rebaseFileProtocol(pathToPackageRoot, lockfile.version);
     }
 
     if (lockfile.dependencies) {
@@ -306,16 +307,6 @@ export class NPM implements Packager {
         return spawnProcess(command, args, { cwd });
       })
     );
-  }
-
-  private _rebaseFileReferences(pathToPackageRoot: string, moduleVersion: string) {
-    if (/^file:[^/]{2}/.test(moduleVersion)) {
-      const filePath = replace(/^file:/, '', moduleVersion);
-
-      return replace(/\\/g, '/', `file:${pathToPackageRoot}/${filePath}`);
-    }
-
-    return moduleVersion;
   }
 
   renderLockfile(packages: BundledPackage[], project: ProjectInfo) {
