@@ -58,6 +58,17 @@ describe('utils/zip', () => {
     );
   });
 
+  it('should reject when the zip file cannot be written', async () => {
+    mockFs({
+      '/src': { 'test.txt': 'lorem ipsum' },
+      // a directory where the archive should be makes the write stream fail with EISDIR
+      '/dist': { 'archive.zip': {} },
+    });
+    const filesPathList = [{ rootPath: '/src/test.txt', localPath: 'test.txt' }];
+
+    await expect(zip('/dist/archive.zip', filesPathList)).rejects.toThrow();
+  });
+
   it.each([{ useNativeZip: true }, { useNativeZip: false }])(
     'should properly archive files when useNativeZip=$useNativeZip',
     async ({ useNativeZip }) => {
