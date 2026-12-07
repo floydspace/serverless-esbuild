@@ -123,6 +123,7 @@ function nodeZip(zipPath: string, filesPathList: IFiles): Promise<void> {
 
   return new Promise((resolve, reject) => {
     output.on('close', resolve);
+    output.on('error', (err) => reject(err));
     zipArchive.on('error', (err) => reject(err));
   });
 }
