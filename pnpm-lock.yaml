@@ -105,6 +105,9 @@ importers:
       eslint:
         specifier: ^8.56.0
         version: 8.57.1(supports-color@7.2.0)
+      eslint-plugin-node-security:
+        specifier: ^6.4.1
+        version: 6.4.1(eslint@8.57.1(supports-color@7.2.0))(typescript@5.9.3)
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -757,6 +760,21 @@ packages:
       '@types/node': '>=18'
     peerDependenciesMeta:
       '@types/node':
+        optional: true
+
+  '@interlace/eslint-devkit@2.5.3':
+    resolution: {integrity: sha512-4Pnf7PxZSve3Gc1tD8E9KKzTrZ07TgjZM/jmjMJwDJTYVZ5FUW1pYxYqMOQeDbH0Ruuga/aZFMvz3kI7P/LICg==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+    peerDependencies:
+      eslint: ^8.56.0
+      oxc-resolver: ^11.24.2
+      typescript: '>=4.8.4'
+    peerDependenciesMeta:
+      eslint:
+        optional: true
+      oxc-resolver:
+        optional: true
+      typescript:
         optional: true
 
   '@istanbuljs/load-nyc-config@1.1.0':
@@ -2097,6 +2115,15 @@ packages:
       '@typescript-eslint/eslint-plugin':
         optional: true
       jest:
+        optional: true
+
+  eslint-plugin-node-security@6.4.1:
+    resolution: {integrity: sha512-UEobBhbvDWoapFzUMJXJSoe386DJQ3O/zVwZ6FvthkoKT1BIPNZpIgrUEyoj6dHEqx7vgyIK88dy79xLn40duQ==}
+    engines: {node: '>=22.13.0'}
+    peerDependencies:
+      eslint: ^8.56.0
+    peerDependenciesMeta:
+      eslint:
         optional: true
 
   eslint-plugin-prettier@4.2.1:
@@ -5256,6 +5283,11 @@ snapshots:
     optionalDependencies:
       '@types/node': 22.20.5
 
+  '@interlace/eslint-devkit@2.5.3(eslint@8.57.1(supports-color@7.2.0))(typescript@5.9.3)':
+    optionalDependencies:
+      eslint: 8.57.1(supports-color@7.2.0)
+      typescript: 5.9.3
+
   '@istanbuljs/load-nyc-config@1.1.0':
     dependencies:
       camelcase: 5.3.1
@@ -6877,6 +6909,15 @@ snapshots:
       jest: 29.3.1(@types/node@22.20.5)(supports-color@7.2.0)(ts-node@10.9.1(@types/node@14.18.63)(typescript@4.9.5))
     transitivePeerDependencies:
       - supports-color
+      - typescript
+
+  eslint-plugin-node-security@6.4.1(eslint@8.57.1(supports-color@7.2.0))(typescript@5.9.3):
+    dependencies:
+      '@interlace/eslint-devkit': 2.5.3(eslint@8.57.1(supports-color@7.2.0))(typescript@5.9.3)
+    optionalDependencies:
+      eslint: 8.57.1(supports-color@7.2.0)
+    transitivePeerDependencies:
+      - oxc-resolver
       - typescript
 
   eslint-plugin-prettier@4.2.1(eslint-config-prettier@7.2.0(eslint@8.57.1(supports-color@7.2.0)))(eslint@8.57.1(supports-color@7.2.0))(prettier@2.8.1):
