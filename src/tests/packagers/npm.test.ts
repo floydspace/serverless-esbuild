@@ -995,6 +995,39 @@ describe('NPM Packager', () => {
     expect(v7dependencies).toStrictEqual(expectedResult);
   });
 
+  it('should not throw when a dependency entry has no path property', async () => {
+    const depsWithMissingPath = {
+      version: '1.0.0',
+      name: 'serverless-example',
+      path: '/workdir/.esbuild/.build',
+      dependencies: {
+        'optional-missing': {},
+        'samchungy-a': {
+          version: '2.0.0',
+          path: '/workdir/.esbuild/.build/node_modules/samchungy-a',
+          _dependencies: {},
+        },
+      },
+    };
+
+    spawnSpy
+      .mockResolvedValueOnce({ stderr: '', stdout: '7.0.0' })
+      .mockResolvedValueOnce({ stderr: '', stdout: JSON.stringify(depsWithMissingPath) });
+
+    const dependencies = await npm.getProdDependencies(path);
+
+    expect(dependencies).toStrictEqual({
+      dependencies: {
+        'optional-missing': {
+          version: undefined,
+        },
+        'samchungy-a': {
+          version: '2.0.0',
+        },
+      },
+    });
+  });
+
   it('should handle no dependencies returned from npm output', async () => {
     const v6depsList: NpmV6Deps = {
       name: 'serverless-example',

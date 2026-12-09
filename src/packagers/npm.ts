@@ -191,7 +191,7 @@ export class NPM implements Packager {
       currentDeps: DependencyMap = rootDeps
     ): DependencyMap => {
       return Object.entries(currentTree).reduce<DependencyMap>((deps, [name, tree]) => {
-        if (toPosixPath(tree.path) === toPosixPath(path.join(basePath, 'node_modules', name))) {
+        if (tree.path && basePath && toPosixPath(tree.path) === toPosixPath(path.join(basePath, 'node_modules', name))) {
           // Module path is in the root folder
 
           // If this isn't the root of the tree
