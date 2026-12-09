@@ -5,7 +5,7 @@ import * as path from 'path';
 import type { BundledPackage, ProjectInfo } from '../manifest';
 import type { DependenciesResult, DependencyMap, JSONObject, PackagerOptions } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
-import { toPosixPath } from '../utils/path';
+import { isSamePath } from '../utils/path';
 import type { Packager } from './packager';
 
 type NpmV7Map = Record<string, NpmV7Tree>;
@@ -17,7 +17,7 @@ export interface NpmV7Tree {
   integrity: string;
   _id: string;
   extraneous: boolean;
-  path: string;
+  path?: string;
   _dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
   peerDependencies: Record<string, string>;
@@ -64,7 +64,7 @@ export interface NpmV6Tree {
   devDependencies: Record<string, string> | string;
   optionalDependencies: Record<string, string> | string;
   _dependencies: Record<string, string> | string;
-  path: string;
+  path?: string;
   error: string | Error;
   extraneous: boolean;
   _deduped?: string;
@@ -191,7 +191,7 @@ export class NPM implements Packager {
       currentDeps: DependencyMap = rootDeps
     ): DependencyMap => {
       return Object.entries(currentTree).reduce<DependencyMap>((deps, [name, tree]) => {
-        if (tree.path && basePath && toPosixPath(tree.path) === toPosixPath(path.join(basePath, 'node_modules', name))) {
+        if (isSamePath(tree.path, path.join(basePath, 'node_modules', name))) {
           // Module path is in the root folder
 
           // If this isn't the root of the tree
