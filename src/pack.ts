@@ -1,10 +1,11 @@
 import assert from 'assert';
+import * as Arr from 'effect/Array';
 import path from 'path';
 
 import pMap from 'p-map';
 import fs from 'fs-extra';
 import globby from 'globby';
-import { intersection, isEmpty, lensProp, map, over, pipe, reject, replace, test, without } from 'ramda';
+import { intersection } from 'ramda';
 import semver from 'semver';
 import type Serverless from 'serverless';
 
@@ -166,7 +167,7 @@ export async function pack(this: EsbuildServerlessPlugin) {
       return file;
     });
 
-  if (isEmpty(files)) {
+  if (Arr.isReadonlyArrayEmpty(files)) {
     this.log.verbose('Packaging: No files found. Skipping esbuild.');
     return;
   }
@@ -177,10 +178,10 @@ export async function pack(this: EsbuildServerlessPlugin) {
     const artifactPath = path.join(workDirPath, SERVERLESS_FOLDER, zipName);
 
     // remove prefixes from individual extra files
-    let filesPathList: IFiles = pipe(
-      reject(test(/^__only_[^/]+$/)) as (x: IFiles) => IFiles,
-      map(over(lensProp('localPath'), replace(/^__only_[^/]+\//, '')))
-    )(files);
+    let filesPathList: IFiles = files.map((file) => ({
+      ...file,
+      localPath: file.localPath.replace(/^__only_[^/]+\//, ''),
+    }));
 
     if (this.buildOptions?.bundledManifest) {
       const manifest = await createManifest.call(
@@ -224,7 +225,7 @@ export async function pack(this: EsbuildServerlessPlugin) {
   // get the list of externals to include only if exclude is not set to *
   if (this.buildOptions.exclude !== '*' && !this.buildOptions.exclude.includes('*')) {
     excludedDeps = this.buildOptions.exclude;
-    externals = without<string>(this.buildOptions.exclude, this.buildOptions.external ?? []);
+    externals = Arr.difference(this.buildOptions.external ?? [], this.buildOptions.exclude);
   }
 
   const hasExternals = !!externals?.length;

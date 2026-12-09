@@ -1,11 +1,12 @@
 import * as Predicate from 'effect/Predicate';
-import { any, isEmpty, reduce, replace, split, startsWith } from 'ramda';
+import * as Str from 'effect/String';
 import { satisfies, valid as isValidSemver, validRange as isValidSemverRange } from 'semver';
 
 import { uniqueByNameAndVersion } from '../manifest';
 import type { BundledPackage } from '../manifest';
 import type { DependenciesResult, DependencyMap, PackagerOptions } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
+import { toPosixPath } from '../utils/path';
 import { formatPackageSpec, parsePackageSpec } from '../utils/version';
 import type { Packager } from './packager';
 
@@ -90,23 +91,14 @@ export class Yarn implements Packager {
     } catch (err) {
       if (err instanceof SpawnError) {
         // Only exit with an error if we have critical npm errors for 2nd level inside
-        const errors = split('\n', err.stderr);
-        const failed = reduce(
-          (acc, error) => {
-            if (acc) {
-              return true;
-            }
-
-            return (
-              !isEmpty(error) &&
-              !any((ignoredError) => startsWith(`npm ERR! ${ignoredError.npmError}`, error), ignoredYarnErrors)
-            );
-          },
-          false,
-          errors
+        const errors = err.stderr.split('\n');
+        const failed = errors.some(
+          (error) =>
+            !Str.isEmpty(error) &&
+            !ignoredYarnErrors.some((ignoredError) => error.startsWith(`npm ERR! ${ignoredError.npmError}`))
         );
 
-        if (!failed && !isEmpty(err.stdout)) {
+        if (!failed && !Str.isEmpty(err.stdout)) {
           return { stdout: err.stdout };
         }
       }
@@ -234,16 +226,14 @@ export class Yarn implements Packager {
     while ((match = fileVersionMatcher.exec(lockfile)) !== null) {
       replacements.push({
         oldRef: typeof match[1] === 'string' ? match[1] : '',
-        newRef: replace(/\\/g, '/', `${pathToPackageRoot}/${match[1]}`),
+        newRef: toPosixPath(`${pathToPackageRoot}/${match[1]}`),
       });
     }
 
     // Replace all lines in lockfile
-    return reduce(
-      (__, replacement) => replace(replacement.oldRef, replacement.newRef, __),
-      lockfile,
-      replacements.filter((item) => item.oldRef !== '')
-    );
+    return replacements
+      .filter((item) => item.oldRef !== '')
+      .reduce((__, replacement) => __.replace(replacement.oldRef, replacement.newRef), lockfile);
   }
 
   async install(cwd: string, extraArgs: Array<string>, hasLockfile = true) {

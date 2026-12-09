@@ -5,7 +5,6 @@ import * as pkg from 'esbuild';
 import fs from 'fs-extra';
 import pMap from 'p-map';
 import path from 'path';
-import { uniq } from 'ramda';
 
 import type EsbuildServerlessPlugin from './index';
 import { assertIsString, isESM } from './helper';
@@ -142,7 +141,7 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
   };
 
   // Files can contain multiple handlers for multiple functions, we want to get only the unique ones
-  const uniqueFiles: string[] = uniq(this.functionEntries.map(({ entry }) => entry));
+  const uniqueFiles: string[] = Arr.dedupe(this.functionEntries.map(({ entry }) => entry));
 
   this.log.verbose(`Compiling with concurrency: ${buildOptions.concurrency}`);
 

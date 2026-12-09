@@ -1165,6 +1165,31 @@ describe('NPM Packager', () => {
     expect(result).toStrictEqual({ stdout: JSON.stringify(v7depsList) });
   });
 
+  it('should not store a dependency that has no _dependencies and no dependency tree', async () => {
+    spawnSpy.mockResolvedValueOnce({ stderr: '', stdout: '6.0.0' }).mockResolvedValueOnce({
+      stderr: '',
+      stdout: JSON.stringify({
+        name: 'serverless-example',
+        version: '1.0.0',
+        path: '/workdir/.esbuild/.build',
+        dependencies: {
+          a: { name: 'a', version: '1.0.0', path: '/workdir/.esbuild/.build/node_modules/a' },
+          b: {
+            name: 'b',
+            version: '2.0.0',
+            path: '/workdir/.esbuild/.build/node_modules/b',
+            _dependencies: {},
+          },
+        },
+      }),
+    });
+
+    const result = await npm.getProdDependencies(path);
+
+    // a missing _dependencies is not empty, so `a` is treated like a de-duped record, unlike `b`
+    expect(result).toStrictEqual({ dependencies: { b: { version: '2.0.0' } } });
+  });
+
   describe('rebaseLockfile', () => {
     it('should rebase a file: version relative to the package root', () => {
       expect(npm.rebaseLockfile('../..', { version: 'file:lib' })).toEqual({ version: 'file:../../lib' });

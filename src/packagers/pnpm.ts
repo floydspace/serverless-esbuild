@@ -1,5 +1,5 @@
 import * as Predicate from 'effect/Predicate';
-import { isEmpty, reduce, split, startsWith } from 'ramda';
+import * as Str from 'effect/String';
 
 import { uniqueByNameAndVersion } from '../manifest';
 import type { BundledPackage } from '../manifest';
@@ -92,23 +92,14 @@ export class Pnpm implements Packager {
     } catch (err) {
       if (err instanceof SpawnError) {
         // Only exit with an error if we have critical npm errors for 2nd level inside
-        const errors = split('\n', err.stderr);
-        const failed = reduce(
-          (acc, error) => {
-            if (acc) {
-              return true;
-            }
-
-            return (
-              !isEmpty(error) &&
-              !ignoredPnpmErrors.some((ignoredError) => startsWith(`npm ERR! ${ignoredError.npmError}`, error))
-            );
-          },
-          false,
-          errors
+        const errors = err.stderr.split('\n');
+        const failed = errors.some(
+          (error) =>
+            !Str.isEmpty(error) &&
+            !ignoredPnpmErrors.some((ignoredError) => error.startsWith(`npm ERR! ${ignoredError.npmError}`))
         );
 
-        if (!failed && !isEmpty(err.stdout)) {
+        if (!failed && !Str.isEmpty(err.stdout)) {
           return { stdout: err.stdout };
         }
       }

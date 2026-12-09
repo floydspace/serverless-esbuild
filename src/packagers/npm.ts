@@ -1,5 +1,7 @@
+import * as Arr from 'effect/Array';
 import * as Predicate from 'effect/Predicate';
-import { any, isEmpty, split, startsWith, takeWhile } from 'ramda';
+import * as Str from 'effect/String';
+import { isEmpty } from 'ramda';
 import * as path from 'path';
 
 import type { BundledPackage, ProjectInfo } from '../manifest';
@@ -167,16 +169,16 @@ export class NPM implements Packager {
         // Only exit with an error if we have critical npm errors for 2nd level inside
         // Split the stderr by \n character to get the npm ERR! plaintext lines, ignore additional JSON blob (emitted by npm >=7)
         // see https://github.com/serverless-heaven/serverless-webpack/pull/782 and https://github.com/floydspace/serverless-esbuild/issues/288
-        const lines = split('\n', err.stderr);
-        const npmErrors = takeWhile((line) => line !== '{', lines);
+        const lines = err.stderr.split('\n');
+        const npmErrors = Arr.takeWhile(lines, (line) => line !== '{');
 
         const hasThrowableErrors = npmErrors.every(
           (error) =>
-            !isEmpty(error) &&
-            !any((ignoredError) => startsWith(`npm ERR! ${ignoredError.npmError}`, error), ignoredNpmErrors)
+            !Str.isEmpty(error) &&
+            !ignoredNpmErrors.some((ignoredError) => error.startsWith(`npm ERR! ${ignoredError.npmError}`))
         );
 
-        if (!hasThrowableErrors && !isEmpty(err.stdout)) {
+        if (!hasThrowableErrors && !Str.isEmpty(err.stdout)) {
           return { stdout: err.stdout };
         }
       }

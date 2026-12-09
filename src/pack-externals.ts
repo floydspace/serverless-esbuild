@@ -1,8 +1,11 @@
 import assert from 'assert';
+import * as Arr from 'effect/Array';
 import * as Option from 'effect/Option';
+import * as Predicate from 'effect/Predicate';
+import * as Rec from 'effect/Record';
+import * as Struct from 'effect/Struct';
 import path from 'path';
 import fse from 'fs-extra';
-import * as R from 'ramda';
 import type {
   createAllowPredicate as CreateAllowPredicateFn,
   findDependencies as FindDependenciesFn,
@@ -22,7 +25,7 @@ import type { PackageJson } from './utils/package-json';
  * Add the given modules to a package json's dependencies.
  */
 function addModulesToPackageJson(externalModules: string[], packageJson: JSONObject, pathToPackageRoot: string) {
-  R.forEach((externalModule) => {
+  externalModules.forEach((externalModule) => {
     const { name: dependencyName, version } = parsePackageSpec(externalModule);
 
     if (!dependencyName) {
@@ -36,7 +39,7 @@ function addModulesToPackageJson(externalModules: string[], packageJson: JSONObj
     packageJson.dependencies = packageJson.dependencies || {};
     // eslint-disable-next-line no-param-reassign
     packageJson.dependencies[dependencyName] = moduleVersion;
-  }, externalModules);
+  });
 }
 
 // npm can't install a version that only a workspace resolves outside that workspace, so use the installed version
@@ -75,7 +78,7 @@ export function getProdModules(
 
   // Get versions of all transient modules
   // eslint-disable-next-line max-statements
-  R.forEach((externalModule) => {
+  externalModules.forEach((externalModule) => {
     // (1) If not present in Dev Dependencies or Dependencies
     if (
       !packageJson.dependencies?.[externalModule.external] &&
@@ -97,7 +100,7 @@ export function getProdModules(
       // most likely set in devDependencies and should not lead to an error now.
       const ignoredDevDependencies = ['aws-sdk'];
 
-      if (!R.includes(externalModule.external, ignoredDevDependencies)) {
+      if (!ignoredDevDependencies.includes(externalModule.external)) {
         // Runtime dependency found in devDependencies but not forcefully excluded
         this.log.error(`ERROR: Runtime dependency '${externalModule.external}' found in devDependencies.`);
 
@@ -159,25 +162,22 @@ export function getProdModules(
     try {
       // find peer dependencies but remove optional ones and excluded ones
       const peerDependencies = modulePackage.peerDependencies as Record<string, string>;
-      const optionalPeerDependencies = Object.keys(
-        R.pickBy((val) => val.optional, modulePackage.peerDependenciesMeta || {})
+      const optionalPeerDependencies = Rec.keys(
+        Rec.filter(modulePackage.peerDependenciesMeta ?? {}, (val) => !!val.optional)
       );
 
       assert(this.buildOptions, 'buildOptions not defined');
 
-      const peerDependenciesWithoutOptionals = R.omit(
-        [...optionalPeerDependencies, ...this.buildOptions.exclude],
-        peerDependencies
-      );
+      const peerDependenciesWithoutOptionals = Struct.omit(peerDependencies ?? {}, [
+        ...optionalPeerDependencies,
+        ...this.buildOptions.exclude,
+      ]);
 
-      if (!R.isEmpty(peerDependenciesWithoutOptionals)) {
+      if (!Rec.isEmptyRecord(peerDependenciesWithoutOptionals)) {
         this.log.debug(`Adding explicit non-optionals peers for dependency ${externalModule.external}`);
         const peerModules = getProdModules.call(
           this,
-          R.compose(
-            R.map(([external]) => ({ external })),
-            R.toPairs
-          )(peerDependenciesWithoutOptionals),
+          Rec.keys(peerDependenciesWithoutOptionals).map((external) => ({ external })),
           packageJsonPath,
           rootPackageJsonPath
         );
@@ -187,7 +187,7 @@ export function getProdModules(
     } catch (error) {
       this.log.warning(`WARNING: Could not check for peer dependencies of ${externalModule.external}`);
     }
-  }, externalModules);
+  });
 
   return prodModules;
 }
@@ -255,7 +255,7 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
     Array.isArray(this.buildOptions.external) &&
     this.buildOptions.exclude !== '*' &&
     !this.buildOptions.exclude.includes('*')
-      ? R.without(this.buildOptions.exclude, this.buildOptions.external)
+      ? Arr.difference(this.buildOptions.external, this.buildOptions.exclude)
       : [];
 
   if (!externals.length) {
@@ -304,22 +304,20 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
     ? (packageJsonPath && this.serverless.utils.readFileSync(packageJsonPath)) || {}
     : rootPackageJson;
 
-  const packageSections = R.pick(sectionNames, packageJson);
+  const packageSections = Struct.pick(packageJson, sectionNames);
 
-  if (!R.isEmpty(packageSections)) {
-    this.log.debug(`Using package.json sections ${R.join(', ', R.keys(packageSections))}`);
+  if (!Rec.isEmptyRecord(packageSections)) {
+    this.log.debug(`Using package.json sections ${Rec.keys(packageSections).join(', ')}`);
   }
 
   // Get first level dependency graph
   this.log.debug(`Fetch dependency graph from ${packageJson}`);
 
   // (1) Generate dependency composition
-  const externalModules = R.map((external) => ({ external }), externals);
-  const compositeModules: JSONObject = R.uniq(
-    getProdModules.call(this, externalModules, packageJsonPath, rootPackageJsonPath)
-  );
+  const externalModules = externals.map((external) => ({ external }));
+  const compositeModules = Arr.dedupe(getProdModules.call(this, externalModules, packageJsonPath, rootPackageJsonPath));
 
-  if (R.isEmpty(compositeModules)) {
+  if (Arr.isArrayEmpty(compositeModules)) {
     // The compiled code does not reference any external modules at all
     this.log.warning('No external modules needed');
 
@@ -334,16 +332,14 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
   const compositePackageJson = path.join(compositeModulePath, 'package.json');
 
   // (1.a.1) Create a package.json
-  const compositePackage = R.mergeRight(
-    {
-      name: this.serverless.service.service,
-      version: '1.0.0',
-      description: `Packaged externals for ${this.serverless.service.service}`,
-      private: true,
-      scripts: packagerScripts,
-    },
-    packageSections
-  );
+  const compositePackage = {
+    name: this.serverless.service.service,
+    version: '1.0.0',
+    description: `Packaged externals for ${this.serverless.service.service}`,
+    private: true,
+    scripts: packagerScripts,
+    ...packageSections,
+  };
   const relativePath = path.relative(compositeModulePath, path.dirname(packageJsonPath));
 
   addModulesToPackageJson(compositeModules, compositePackage, relativePath);
@@ -359,7 +355,7 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
       let packageLockFile = this.serverless.utils.readFileSync(packageLockPath);
 
       packageLockFile = packager.rebaseLockfile(relativePath, packageLockFile);
-      if (R.is(Object)(packageLockFile)) {
+      if (Predicate.isObject(packageLockFile)) {
         packageLockFile = JSON.stringify(packageLockFile, null, 2);
       }
 
@@ -374,7 +370,7 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
 
   // GOOGLE: Copy modules only if not google-cloud-functions
   // GCF Auto installs the package json
-  if (R.path(['service', 'provider', 'name'], this.serverless) === 'google') {
+  if (this.serverless?.service?.provider?.name === 'google') {
     return;
   }
 

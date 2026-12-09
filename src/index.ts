@@ -4,7 +4,7 @@ import * as Arr from 'effect/Array';
 import fs from 'fs-extra';
 import globby from 'globby';
 
-import { concat, mergeDeepRight } from 'ramda';
+import { mergeDeepRight } from 'ramda';
 import type Serverless from 'serverless';
 import type ServerlessPlugin from 'serverless/classes/Plugin';
 import chokidar from 'chokidar';
@@ -415,7 +415,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
       patterns: [
         ...new Set([
           ...(this.serverless.service.package?.include || []),
-          ...(this.serverless.service.package?.exclude || []).map(concat('!')),
+          ...(this.serverless.service.package?.exclude || []).map((pattern: string) => `!${pattern}`),
           ...(this.serverless.service.package?.patterns || []),
           '!node_modules/serverless-esbuild',
         ]),
@@ -426,7 +426,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
       const patterns = [
         ...new Set([
           ...(fn.package?.include || []),
-          ...(fn.package?.exclude || []).map(concat('!')),
+          ...(fn.package?.exclude || []).map((pattern) => `!${pattern}`),
           ...(fn.package?.patterns || []),
         ]),
       ];
