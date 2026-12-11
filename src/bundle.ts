@@ -10,7 +10,7 @@ import type EsbuildServerlessPlugin from './index';
 import { assertIsString, isESM } from './helper';
 import type { EsbuildOptions, FileBuildResult, FunctionBuildResult, BuildContext } from './types';
 import { extractBundledPackages } from './manifest';
-import { trimExtension } from './utils';
+import { replaceExtension, trimExtension } from './utils/path';
 
 export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
   assert(this.buildOptions, 'buildOptions is not defined');
@@ -87,7 +87,7 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
 
   /** Build the files */
   const bundleMapper = async (entry: string): Promise<FileBuildResult> => {
-    const bundlePath = entry.slice(0, entry.lastIndexOf('.')) + buildOptions.outputFileExtension;
+    const bundlePath = replaceExtension(entry, buildOptions.outputFileExtension);
 
     // check cache
     if (this.buildCache) {

@@ -13,7 +13,8 @@ import { ONLY_PREFIX, SERVERLESS_FOLDER } from './constants';
 import { assertIsString, doSharePath, flatDep, getDepsFromBundle, isESM, stripEntryResolveExtensions } from './helper';
 import { writeManifest, collectInstalledPackages } from './manifest';
 import { getPackager } from './packagers';
-import { humanSize, trimExtension, zip } from './utils';
+import { humanSize, zip } from './utils';
+import { trimExtension } from './utils/path';
 
 import type EsbuildServerlessPlugin from './index';
 import type {
