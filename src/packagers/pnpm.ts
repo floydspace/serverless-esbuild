@@ -99,7 +99,7 @@ export class Pnpm implements Packager {
             !ignoredPnpmErrors.some((ignoredError) => error.startsWith(`npm ERR! ${ignoredError.npmError}`))
         );
 
-        if (!failed && !Str.isEmpty(err.stdout)) {
+        if (!failed && err.stdout !== '') {
           return { stdout: err.stdout };
         }
       }
@@ -113,7 +113,8 @@ export class Pnpm implements Packager {
    * because this file should be treated as internal to pnpm.
    */
   rebaseLockfile(pathToPackageRoot: string, lockfile: JSONObject) {
-    if (lockfile.version) {
+    // the lockfile was parsed from a file, so its version can be of any type, and only a string can be a file reference
+    if (Predicate.isString(lockfile.version)) {
       // eslint-disable-next-line no-param-reassign
       lockfile.version = rebaseFileProtocol(pathToPackageRoot, lockfile.version);
     }

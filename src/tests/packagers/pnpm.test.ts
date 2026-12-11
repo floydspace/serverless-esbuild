@@ -126,6 +126,31 @@ describe('Pnpm Packager', () => {
     it('should return a lockfile without a version as it is', () => {
       expect(pnpm.rebaseLockfile('../..', { name: 'lib' })).toEqual({ name: 'lib' });
     });
+
+    // the version of a lockfile that was parsed from a file can be of any type, which has to stay as it is
+    it.each([1, 1.5, 0, true, false, null, {}, []])('should keep the non-string version %p as it is', (version) => {
+      const lockfile = { version, name: 'x', lockfileVersion: 3 };
+
+      expect(() => pnpm.rebaseLockfile('../..', lockfile)).not.toThrow();
+      expect(pnpm.rebaseLockfile('../..', { ...lockfile })).toEqual({ version, name: 'x', lockfileVersion: 3 });
+    });
+  });
+
+  // a failed command is not always reported with a string stdout, which must not hide the original result
+  describe('a spawn error without a stdout', () => {
+    it.each([undefined, null])('should return the stdout %p when nothing critical was reported', async (stdout) => {
+      spawnSpy.mockRejectedValueOnce(new utils.SpawnError('a spawn error', stdout as unknown as string, ''));
+
+      await expect(pnpm.getProdDependencies(path)).resolves.toStrictEqual({ stdout });
+    });
+
+    it('should still throw the error when something critical was reported', async () => {
+      const error = new utils.SpawnError('a spawn error', undefined as unknown as string, 'a critical error');
+
+      spawnSpy.mockRejectedValueOnce(error);
+
+      await expect(pnpm.getProdDependencies(path)).rejects.toBe(error);
+    });
   });
 
   describe('renderLockfile', () => {

@@ -98,7 +98,7 @@ export class Yarn implements Packager {
             !ignoredYarnErrors.some((ignoredError) => error.startsWith(`npm ERR! ${ignoredError.npmError}`))
         );
 
-        if (!failed && !Str.isEmpty(err.stdout)) {
+        if (!failed && err.stdout !== '') {
           return { stdout: err.stdout };
         }
       }
