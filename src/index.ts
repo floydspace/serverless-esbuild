@@ -16,6 +16,7 @@ import {
   buildServerlessV3LoggerFromLegacyLogger,
   extractFunctionEntries,
   isNodeMatcherKey,
+  mergePackagePatterns,
   providerRuntimeMatcher,
 } from './helper';
 import { packExternalModules } from './pack-externals';
@@ -412,24 +413,11 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
     // exclude serverless-esbuild
     this.serverless.service.package = {
       ...(this.serverless.service.package || {}),
-      patterns: [
-        ...new Set([
-          ...(this.serverless.service.package?.include || []),
-          ...(this.serverless.service.package?.exclude || []).map((pattern: string) => `!${pattern}`),
-          ...(this.serverless.service.package?.patterns || []),
-          '!node_modules/serverless-esbuild',
-        ]),
-      ],
+      patterns: mergePackagePatterns(this.serverless.service.package, ['!node_modules/serverless-esbuild']),
     };
 
     for (const fn of Object.values(this.functions)) {
-      const patterns = [
-        ...new Set([
-          ...(fn.package?.include || []),
-          ...(fn.package?.exclude || []).map((pattern) => `!${pattern}`),
-          ...(fn.package?.patterns || []),
-        ]),
-      ];
+      const patterns = mergePackagePatterns(fn.package);
 
       fn.package = {
         ...(fn.package || {}),

@@ -347,3 +347,22 @@ export const stripEntryResolveExtensions = (file: IFile, extensions: string[]): 
 
   return file;
 };
+
+/**
+ * Merges the `include`, `exclude` and `patterns` of a `package` section of serverless into a single list of patterns:
+ * the include patterns, the exclude patterns negated with a `!`, and the patterns, followed by the extra patterns.
+ * A pattern that is in the list more than once is kept at its first position.
+ * @param servicePackage - The `package` section of the service or of a function.
+ * @param extra - Patterns to put at the end of the list.
+ */
+export const mergePackagePatterns = (
+  servicePackage: { include?: string[]; exclude?: string[]; patterns?: string[] } | undefined,
+  extra: string[] = []
+): string[] => [
+  ...new Set([
+    ...(servicePackage?.include || []),
+    ...(servicePackage?.exclude || []).map((pattern) => `!${pattern}`),
+    ...(servicePackage?.patterns || []),
+    ...extra,
+  ]),
+];
