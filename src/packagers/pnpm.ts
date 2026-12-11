@@ -1,4 +1,5 @@
 import * as Predicate from 'effect/Predicate';
+import { loadAll } from 'js-yaml';
 import { isEmpty, reduce, replace, split, startsWith } from 'ramda';
 
 import { uniqueByNameAndVersion } from '../manifest';
@@ -114,6 +115,21 @@ export class Pnpm implements Packager {
 
       throw err;
     }
+  }
+
+  /**
+   * `pnpm-lock.yaml` can hold two YAML documents: pnpm writes a first one for config dependencies and, since pnpm 12,
+   * for the pnpm version the project pins. The project's own lockfile is always the last document.
+   */
+  parseLockfile(contents: string) {
+    const documents = loadAll(contents);
+    const lockfile = documents[documents.length - 1];
+
+    if (!Predicate.isObject(lockfile)) {
+      throw new Error(`${this.lockfileName} holds no lockfile document`);
+    }
+
+    return lockfile;
   }
 
   /**

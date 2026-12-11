@@ -10,6 +10,7 @@ import type {
 } from 'esbuild-node-externals/dist/utils';
 
 import { getPackager } from './packagers';
+import type { Packager } from './packagers/packager';
 import { findProjectRoot, findUp } from './utils';
 import type EsbuildServerlessPlugin from './index';
 import type { JSONObject } from './types';
@@ -29,6 +30,21 @@ function rebaseFileReferences(pathToPackageRoot: string, moduleVersion: string) 
   }
 
   return moduleVersion;
+}
+
+/**
+ * Read the service's lockfile, with the packager's own parser when it has one.
+ */
+async function readLockfile(
+  this: EsbuildServerlessPlugin,
+  packager: Packager,
+  lockfilePath: string
+): Promise<JSONObject> {
+  if (packager.parseLockfile) {
+    return packager.parseLockfile(await fse.readFile(lockfilePath, 'utf8'));
+  }
+
+  return this.serverless.utils.readFileSync(lockfilePath);
 }
 
 /**
@@ -380,7 +396,7 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
   if (exists) {
     this.log.verbose('Package lock found - Using locked versions');
     try {
-      let packageLockFile = this.serverless.utils.readFileSync(packageLockPath);
+      let packageLockFile = await readLockfile.call(this, packager, packageLockPath);
 
       packageLockFile = packager.rebaseLockfile(relativePath, packageLockFile);
       if (R.is(Object)(packageLockFile)) {

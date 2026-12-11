@@ -115,6 +115,52 @@ describe('Pnpm Packager', () => {
       await expect(pnpm.assertLockfileSupported()).resolves.toBeUndefined();
     });
   });
+
+  describe('parseLockfile', () => {
+    const projectDocument = [
+      "lockfileVersion: '9.0'",
+      '',
+      'importers:',
+      '',
+      '  .:',
+      '    dependencies:',
+      '      lodash:',
+      '        specifier: ^4.17.21',
+      '        version: 4.17.21',
+      '',
+    ].join('\n');
+    const projectLockfile = {
+      lockfileVersion: '9.0',
+      importers: { '.': { dependencies: { lodash: { specifier: '^4.17.21', version: '4.17.21' } } } },
+    };
+
+    it('returns the project lockfile when pnpm writes a boot document before it', () => {
+      const bootDocument = [
+        '---',
+        "lockfileVersion: '9.0'",
+        '',
+        'importers:',
+        '',
+        '  .:',
+        '    configDependencies: {}',
+        '    packageManagerDependencies:',
+        '      pnpm:',
+        '        specifier: 12.23.0',
+        '        version: 12.23.0',
+        '',
+      ].join('\n');
+
+      expect(pnpm.parseLockfile(`${bootDocument}\n---\n${projectDocument}`)).toStrictEqual(projectLockfile);
+    });
+
+    it('returns the lockfile when it is a single document', () => {
+      expect(pnpm.parseLockfile(projectDocument)).toStrictEqual(projectLockfile);
+    });
+
+    it('fails when the lockfile holds no document', () => {
+      expect(() => pnpm.parseLockfile('')).toThrow('pnpm-lock.yaml holds no lockfile document');
+    });
+  });
 });
 
 describe('Pnpm Packager whitelist', () => {
