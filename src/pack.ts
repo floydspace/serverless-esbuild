@@ -50,6 +50,26 @@ function setFunctionArtifactPath(
 
 const excludedFilesDefault = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'package.json'];
 
+/**
+ * The bundles of the other functions, as paths without their extension, which are left out of the zip of the function
+ * with the bundle `bundlePath`. A file that starts with one of them and a dot, like a sourcemap, is derived from the
+ * bundle, so it is left out too.
+ *
+ * Known edge cases, kept as they were: a path is taken for the bundle of the function itself when the bundle path
+ * starts with it, and the path of a bundle without an extension gives an empty string, see `trimExtension`.
+ *
+ * @param bundlePaths - The bundle paths of all the functions.
+ * @param bundlePath - The bundle path of the function that is zipped.
+ * @param withMetafile - Whether a metafile is written for each bundle, which is excluded for the other functions too.
+ */
+export const getOtherBundleFiles = (bundlePaths: string[], bundlePath: string, withMetafile: boolean): string[] =>
+  bundlePaths
+    .filter((item) => !bundlePath.startsWith(item))
+    .map(trimExtension)
+    // Metafiles use a -meta suffix, unlike sourcemaps, so exclude them explicitly
+    // for other functions while retaining this function's own deployment metadata.
+    .flatMap((file) => (withMetafile ? [file, `${file}-meta`] : [file]));
+
 export const filterFilesForZipPackage = ({
   files,
   functionAlias,
@@ -239,12 +259,7 @@ export async function pack(this: EsbuildServerlessPlugin) {
   const zipMapper = async (buildResult: FunctionBuildResult) => {
     const { func, functionAlias, bundlePath } = buildResult;
 
-    const bundleExcludedFiles = bundlePathList
-      .filter((item) => !bundlePath.startsWith(item))
-      .map(trimExtension)
-      // Metafiles use a -meta suffix, unlike sourcemaps, so exclude them explicitly
-      // for other functions while retaining this function's own deployment metadata.
-      .flatMap((file) => (buildOptions.metafile ? [file, `${file}-meta`] : [file]));
+    const bundleExcludedFiles = getOtherBundleFiles(bundlePathList, bundlePath, !!buildOptions.metafile);
 
     const functionPackagePatterns = func.package?.patterns || [];
 

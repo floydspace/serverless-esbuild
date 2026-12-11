@@ -5,7 +5,7 @@ import pMap from 'p-map';
 import path from 'path';
 
 import { collectInstalledPackages, writeManifest } from '../manifest';
-import { filterFilesForZipPackage, pack, copyPreBuiltResources } from '../pack';
+import { filterFilesForZipPackage, getOtherBundleFiles, pack, copyPreBuiltResources } from '../pack';
 import * as utils from '../utils';
 import type { EsbuildFunctionDefinitionHandler, FunctionBuildResult } from '../types';
 import type EsbuildServerlessPlugin from '../index';
@@ -58,6 +58,62 @@ describe('filterFilesForZipPackage', () => {
         },
       ]
     `);
+  });
+});
+
+describe('getOtherBundleFiles', () => {
+  it('should return the bundles of the other functions without their extension', () => {
+    expect(getOtherBundleFiles(['a.js', 'b.js', 'src/c.mjs', 'src/d.test.js'], 'a.js', false)).toEqual([
+      'b',
+      'src/c',
+      'src/d.test',
+    ]);
+  });
+
+  it('should keep the order of the bundles', () => {
+    expect(getOtherBundleFiles(['c.js', 'a.js', 'b.js'], 'a.js', false)).toEqual(['c', 'b']);
+  });
+
+  it('should leave out the bundle of the function itself, also when other functions share it', () => {
+    expect(getOtherBundleFiles(['h1.js', 'h2.js', 'h1.js'], 'h1.js', false)).toEqual(['h2']);
+  });
+
+  it('should keep a bundle that more than one of the other functions share', () => {
+    expect(getOtherBundleFiles(['a.js', 'b.js', 'b.js'], 'a.js', false)).toEqual(['b', 'b']);
+  });
+
+  it('should return the metafile of each bundle as well, when the metafiles are written', () => {
+    expect(getOtherBundleFiles(['a.js', 'b.js', 'src/c.js'], 'a.js', true)).toEqual([
+      'b',
+      'b-meta',
+      'src/c',
+      'src/c-meta',
+    ]);
+  });
+
+  it.each([false, true])('should return nothing when there are no other bundles, with metafiles as %s', (metafile) => {
+    expect(getOtherBundleFiles([], 'a.js', metafile)).toEqual([]);
+    expect(getOtherBundleFiles(['a.js'], 'a.js', metafile)).toEqual([]);
+  });
+
+  it('should not modify the list of bundles', () => {
+    const bundlePaths = ['a.js', 'b.js'];
+
+    getOtherBundleFiles(bundlePaths, 'a.js', true);
+
+    expect(bundlePaths).toEqual(['a.js', 'b.js']);
+  });
+
+  // known edge cases, kept as they were: a bundle is another function's when the path of the function does not start
+  // with it, see the note on the function
+  describe('known edge cases', () => {
+    it('should take a path that the bundle path starts with for the bundle itself', () => {
+      expect(getOtherBundleFiles(['a', 'b.js'], 'a.js', false)).toEqual(['b']);
+    });
+
+    it('should return an empty string for the bundle of another function that has no extension', () => {
+      expect(getOtherBundleFiles(['x', 'y.js'], 'y.js', false)).toEqual(['']);
+    });
   });
 });
 
