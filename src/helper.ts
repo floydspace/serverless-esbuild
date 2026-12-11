@@ -1,12 +1,9 @@
 import assert, { AssertionError } from 'assert';
-import * as Arr from 'effect/Array';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 import os from 'os';
 import path from 'path';
 
-import { parse } from 'acorn';
-import { simple as simpleWalk } from 'acorn-walk';
 import fs from 'fs-extra';
 
 import type Serverless from 'serverless';
@@ -15,6 +12,7 @@ import type { Configuration, DependencyMap, FunctionEntry, IFile } from './types
 import type { EsbuildFunctionDefinitionHandler } from './types';
 import { DEFAULT_EXTENSIONS } from './constants';
 import { readPackageJsonSync } from './utils/package-json';
+import { extractImportedModules } from './utils/module';
 import { toPosixPath } from './utils/path';
 
 export function assertIsString(input: unknown, message = 'input is not a string'): asserts input is string {
@@ -154,21 +152,6 @@ export const flatDep = (root: DependencyMap, rootDepsFilter: string[], excludes:
   return Array.from(flattenedDependencies);
 };
 
-/**
- * Extracts the base package from a package string taking scope into consideration
- * @example getBaseDep('@scope/package/register') returns '@scope/package'
- * @example getBaseDep('package/register') returns 'package'
- * @example getBaseDep('package') returns 'package'
- * @param input
- */
-const getBaseDep = (input: string): string | undefined => {
-  const result = /^@[^/]+\/[^/\n]+|^[^/\n]+/.exec(input);
-
-  if (Array.isArray(result) && result[0]) {
-    return result[0];
-  }
-};
-
 export const isESM = (buildOptions: Configuration): boolean => {
   return buildOptions.format === 'esm' || (buildOptions.platform === 'neutral' && !buildOptions.format);
 };
@@ -178,40 +161,8 @@ export const isESM = (buildOptions: Configuration): boolean => {
  * @param bundlePath Absolute path to a bundled JS file
  * @param useESM Should the bundle be treated as ESM
  */
-export const getDepsFromBundle = (bundlePath: string, useESM: boolean): string[] => {
-  const bundleContent = fs.readFileSync(bundlePath, 'utf8');
-  const deps: string[] = [];
-
-  const ast = parse(bundleContent, {
-    ecmaVersion: 'latest',
-    sourceType: useESM ? 'module' : 'script',
-  });
-
-  // I'm using `node: any` since the type definition is not accurate.
-  // There are properties at runtime that do not exist in the `acorn.Node` type.
-  simpleWalk(ast, {
-    CallExpression(node: any) {
-      // esbuild rewrites `require` to `__require` when bundling CJS code into an ESM output
-      if (node.callee.name === 'require' || node.callee.name === '__require') {
-        const [arg] = node.arguments;
-
-        if (typeof arg?.value === 'string') {
-          deps.push(arg.value);
-        }
-      }
-    },
-    ImportExpression(node: any) {
-      deps.push(node.source.value);
-    },
-    ImportDeclaration(node: any) {
-      deps.push(node.source.value);
-    },
-  });
-
-  const baseDeps = deps.map(getBaseDep).filter(Predicate.isString);
-
-  return Arr.dedupe(baseDeps);
-};
+export const getDepsFromBundle = (bundlePath: string, useESM: boolean): string[] =>
+  extractImportedModules(fs.readFileSync(bundlePath, 'utf8'), useESM);
 
 export const doSharePath = (child: string, parent: string): boolean => {
   if (child === parent) {

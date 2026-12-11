@@ -15,32 +15,10 @@ import type {
 import { getPackager } from './packagers';
 import { findProjectRoot, findUp } from './utils';
 import type EsbuildServerlessPlugin from './index';
-import type { JSONObject } from './types';
 import { assertIsString } from './helper';
 import { readPackageJsonFileSync } from './utils/package-json';
-import { formatPackageSpec, isWorkspaceProtocol, parsePackageSpec, rebaseFileReferences } from './utils/version';
+import { formatPackageSpec, isWorkspaceProtocol, toDependencyMap } from './utils/version';
 import type { PackageJson } from './utils/package-json';
-
-/**
- * Add the given modules to a package json's dependencies.
- */
-function addModulesToPackageJson(externalModules: string[], packageJson: JSONObject, pathToPackageRoot: string) {
-  externalModules.forEach((externalModule) => {
-    const { name: dependencyName, version } = parsePackageSpec(externalModule);
-
-    if (!dependencyName) {
-      return;
-    }
-
-    // We have to rebase file references to the target package.json
-    const moduleVersion = rebaseFileReferences(pathToPackageRoot, version);
-
-    // eslint-disable-next-line no-param-reassign
-    packageJson.dependencies = packageJson.dependencies || {};
-    // eslint-disable-next-line no-param-reassign
-    packageJson.dependencies[dependencyName] = moduleVersion;
-  });
-}
 
 // npm can't install a version that only a workspace resolves outside that workspace, so use the installed version
 export function getModuleVersion(
@@ -332,6 +310,7 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
   const compositePackageJson = path.join(compositeModulePath, 'package.json');
 
   // (1.a.1) Create a package.json
+  const relativePath = path.relative(compositeModulePath, path.dirname(packageJsonPath));
   const compositePackage = {
     name: this.serverless.service.service,
     version: '1.0.0',
@@ -339,10 +318,12 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
     private: true,
     scripts: packagerScripts,
     ...packageSections,
+    dependencies: {
+      ...(packageSections.dependencies as Record<string, string> | undefined),
+      // We have to rebase file references to the target package.json
+      ...toDependencyMap(compositeModules, relativePath),
+    },
   };
-  const relativePath = path.relative(compositeModulePath, path.dirname(packageJsonPath));
-
-  addModulesToPackageJson(compositeModules, compositePackage, relativePath);
   this.serverless.utils.writeFileSync(compositePackageJson, JSON.stringify(compositePackage, null, 2));
 
   // (1.a.2) Copy package-lock.json if it exists, to prevent unwanted upgrades

@@ -8,6 +8,7 @@ import {
   parsePackageSpec,
   rebaseFileProtocol,
   rebaseFileReferences,
+  toDependencyMap,
 } from '../utils/version';
 
 describe('mapFilePath', () => {
@@ -224,5 +225,62 @@ describe('formatPackageSpec', () => {
     const { name, version } = parsePackageSpec(spec);
 
     expect(formatPackageSpec(name, version)).toEqual(expected);
+  });
+});
+
+describe('toDependencyMap', () => {
+  it('should map the name of each package specifier to its version', () => {
+    expect(
+      toDependencyMap(['lodash@^4.17.0', '@scope/package@1.2.3', 'semver@git+ssh://git@github.com/o/semver'], '..')
+    ).toEqual({
+      lodash: '^4.17.0',
+      '@scope/package': '1.2.3',
+      semver: 'git+ssh://git@github.com/o/semver',
+    });
+  });
+
+  it('should rebase the file references onto the package root', () => {
+    expect(toDependencyMap(['a@file:../a', 'b@file:b', 'c@./c', 'd@../d', 'e@^1.0.0'], '../..')).toEqual({
+      a: 'file:../../../a',
+      b: 'file:../../b',
+      c: '../../c',
+      d: '../../../d',
+      e: '^1.0.0',
+    });
+  });
+
+  it('should give an empty version to a package specifier without a version', () => {
+    expect(toDependencyMap(['lodash', '@scope/package', 'semver@'], '..')).toEqual({
+      lodash: '',
+      '@scope/package': '',
+      semver: '',
+    });
+  });
+
+  it('should keep the last version of a package that is in the list more than once, at its first position', () => {
+    const dependencies = toDependencyMap(['a@1.0.0', 'b@1.0.0', 'a@2.0.0'], '..');
+
+    expect(dependencies).toEqual({ a: '2.0.0', b: '1.0.0' });
+    expect(Object.keys(dependencies)).toEqual(['a', 'b']);
+  });
+
+  it('should keep the order of the list', () => {
+    expect(Object.keys(toDependencyMap(['c@1', 'a@1', '@s/b@1'], '..'))).toEqual(['c', 'a', '@s/b']);
+  });
+
+  it('should skip a package specifier that has no name', () => {
+    expect(toDependencyMap(['', 'a@1.0.0'], '..')).toEqual({ a: '1.0.0' });
+  });
+
+  it('should return an empty object for an empty list', () => {
+    expect(toDependencyMap([], '..')).toEqual({});
+  });
+
+  it('should not modify the list', () => {
+    const specs = ['a@file:../a', 'b@1.0.0'];
+
+    toDependencyMap(specs, '..');
+
+    expect(specs).toEqual(['a@file:../a', 'b@1.0.0']);
   });
 });

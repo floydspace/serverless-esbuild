@@ -103,3 +103,20 @@ const WORKSPACE_PROTOCOLS = ['catalog:', 'workspace:'];
 /** A version that uses the `workspace:` or the `catalog:` protocol */
 export const isWorkspaceProtocol = (version: string | undefined): version is string =>
   !!version && WORKSPACE_PROTOCOLS.some((protocol) => version.startsWith(protocol));
+
+/**
+ * Maps the name of each package specifier to its version, which is the `dependencies` of a package.json. The file
+ * references are rebased onto `pathToPackageRoot`, see `rebaseFileReferences`. A specifier without a version gives an
+ * empty version, and a specifier without a name is skipped. A package that is in the list more than once keeps its
+ * last version, at its first position.
+ * @param specs - The package specifiers, like `lodash@^4.17.0` and `@scope/package@1.2.3`.
+ * @param pathToPackageRoot - The path from the package.json that gets the dependencies to the package of the project.
+ */
+export const toDependencyMap = (specs: string[], pathToPackageRoot: string): Record<string, string> =>
+  Object.fromEntries(
+    specs.flatMap((spec) => {
+      const { name, version } = parsePackageSpec(spec);
+
+      return name ? [[name, rebaseFileReferences(pathToPackageRoot, version)]] : [];
+    })
+  );
