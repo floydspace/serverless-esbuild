@@ -262,6 +262,10 @@ export class NPM implements Packager {
     };
   }
 
+  parseLockfile(contents: string): JSONObject {
+    return JSON.parse(contents);
+  }
+
   /**
    * We should not be modifying 'package-lock.json'
    * because this file should be treated as internal to npm.

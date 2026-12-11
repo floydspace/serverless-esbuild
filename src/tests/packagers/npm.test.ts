@@ -1190,6 +1190,15 @@ describe('NPM Packager', () => {
     expect(result).toStrictEqual({ dependencies: { b: { version: '2.0.0' } } });
   });
 
+  describe('parseLockfile', () => {
+    it('parses the lockfile as JSON', () => {
+      expect(npm.parseLockfile('{ "lockfileVersion": 3, "packages": {} }')).toStrictEqual({
+        lockfileVersion: 3,
+        packages: {},
+      });
+    });
+  });
+
   describe('rebaseLockfile', () => {
     it('should rebase a file: version relative to the package root', () => {
       expect(npm.rebaseLockfile('../..', { version: 'file:lib' })).toEqual({ version: 'file:../../lib' });

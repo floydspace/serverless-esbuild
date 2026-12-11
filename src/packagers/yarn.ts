@@ -213,6 +213,10 @@ export class Yarn implements Packager {
     };
   }
 
+  parseLockfile(contents: string) {
+    return contents.trim();
+  }
+
   rebaseLockfile(pathToPackageRoot: string, lockfile: string) {
     const fileVersionMatcher = /[^"/]@(?:file:)?((?:\.\/|\.\.\/).*?)[":,]/gm;
     const replacements: Array<{

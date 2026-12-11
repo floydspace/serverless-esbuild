@@ -56,6 +56,7 @@ describe('pack-externals/packExternalModules composite package.json', () => {
       lockfileName: 'package-lock.json',
       copyPackageSectionNames: copiedSections,
       mustCopyModules: false,
+      parseLockfile: (contents: string) => JSON.parse(contents),
       rebaseLockfile: (_root: string, lockfile: unknown) => lockfile,
       install: async () => undefined,
       prune: async () => undefined,
