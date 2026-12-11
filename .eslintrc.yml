@@ -2,7 +2,19 @@ root: true
 extends:
   - '@floydspace/eslint-config/lib'
   - '@floydspace/eslint-config/jest'
+plugins:
+  - node-security
 rules:
+  node-security/detect-child-process: error
+  node-security/no-shell-injection: error
+  node-security/no-dynamic-command-string: error
+  node-security/detect-eval-with-expression: error
+  node-security/no-unsafe-dynamic-require: error
+  node-security/require-stream-error-handler: error
+  node-security/no-zip-slip: error
+  node-security/no-unbounded-decompression: error
+  node-security/no-toctou-vulnerability: error
+  node-security/no-env-injection: error
   '@typescript-eslint/naming-convention': off
   jest/no-conditional-expect: off
 overrides:
