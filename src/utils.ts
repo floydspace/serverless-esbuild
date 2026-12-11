@@ -128,10 +128,6 @@ function nodeZip(zipPath: string, filesPathList: IFiles): Promise<void> {
   });
 }
 
-export function trimExtension(entry: string) {
-  return entry.slice(0, -path.extname(entry).length);
-}
-
 export const isEmpty = (obj: Record<string, unknown>) => {
   // eslint-disable-next-line no-unreachable-loop
   for (const _i in obj) return false;

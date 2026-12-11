@@ -108,3 +108,57 @@ describe('pack-externals/getProdModules peers', () => {
     }
   });
 });
+
+describe('pack-externals/getProdModules peer edge cases', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'serverless-esbuild-peer-edges-'));
+  });
+
+  afterEach(() => {
+    fs.removeSync(root);
+  });
+
+  const getModules = (libPackage: Record<string, unknown>, exclude: string[] = []) => {
+    fs.outputJsonSync(path.join(root, 'package.json'), {
+      dependencies: { lib: '^1.0.0', peer: '^2.0.0', other: '^3.0.0' },
+    });
+    fs.outputJsonSync(path.join(root, 'node_modules/lib/package.json'), { version: '1.2.3', ...libPackage });
+    fs.outputJsonSync(path.join(root, 'node_modules/peer/package.json'), { version: '2.1.0' });
+    fs.outputJsonSync(path.join(root, 'node_modules/other/package.json'), { version: '3.1.0' });
+
+    const warning = vi.fn();
+    const plugin = {
+      log: { warning, debug: vi.fn() },
+      buildOptions: { exclude },
+    } as unknown as EsbuildServerlessPlugin;
+    const packageJsonPath = path.join(root, 'package.json');
+
+    return { warning, modules: getProdModules.call(plugin, [{ external: 'lib' }], packageJsonPath, packageJsonPath) };
+  };
+
+  it('should not warn when an installed external module has no peerDependencies', () => {
+    const { modules, warning } = getModules({});
+
+    expect(modules).toEqual(['lib@^1.0.0']);
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('should add no peers when all of them are optional', () => {
+    const { modules, warning } = getModules({
+      peerDependencies: { peer: '^2.0.0' },
+      peerDependenciesMeta: { peer: { optional: true } },
+    });
+
+    expect(modules).toEqual(['lib@^1.0.0']);
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('should leave out the peer dependencies that are excluded', () => {
+    const { modules, warning } = getModules({ peerDependencies: { peer: '^2.0.0', other: '^3.0.0' } }, ['other']);
+
+    expect(modules).toEqual(['lib@^1.0.0', 'peer@^2.0.0']);
+    expect(warning).not.toHaveBeenCalled();
+  });
+});
