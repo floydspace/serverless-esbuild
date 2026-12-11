@@ -16,7 +16,7 @@ import { getPackager } from './packagers';
 import { findProjectRoot, findUp } from './utils';
 import type EsbuildServerlessPlugin from './index';
 import { assertIsString } from './helper';
-import { readPackageJsonFileSync } from './utils/package-json';
+import { getRequiredPeers, readPackageJsonFileSync } from './utils/package-json';
 import { formatPackageSpec, isWorkspaceProtocol, toDependencyMap } from './utils/version';
 import type { PackageJson } from './utils/package-json';
 
@@ -139,23 +139,15 @@ export function getProdModules(
     // Check if the module has any peer dependencies and include them too
     try {
       // find peer dependencies but remove optional ones and excluded ones
-      const peerDependencies = modulePackage.peerDependencies as Record<string, string>;
-      const optionalPeerDependencies = Rec.keys(
-        Rec.filter(modulePackage.peerDependenciesMeta ?? {}, (val) => !!val.optional)
-      );
-
       assert(this.buildOptions, 'buildOptions not defined');
 
-      const peerDependenciesWithoutOptionals = Struct.omit(peerDependencies ?? {}, [
-        ...optionalPeerDependencies,
-        ...this.buildOptions.exclude,
-      ]);
+      const requiredPeers = getRequiredPeers(modulePackage, this.buildOptions.exclude);
 
-      if (!Rec.isEmptyRecord(peerDependenciesWithoutOptionals)) {
+      if (requiredPeers.length > 0) {
         this.log.debug(`Adding explicit non-optionals peers for dependency ${externalModule.external}`);
         const peerModules = getProdModules.call(
           this,
-          Rec.keys(peerDependenciesWithoutOptionals).map((external) => ({ external })),
+          requiredPeers.map((external) => ({ external })),
           packageJsonPath,
           rootPackageJsonPath
         );

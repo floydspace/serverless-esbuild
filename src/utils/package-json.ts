@@ -1,6 +1,8 @@
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
+import * as Rec from 'effect/Record';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import path from 'path';
 
 import { FsUtils } from './effect-fs';
@@ -52,3 +54,21 @@ export const readPackageJsonFileSync = (file: string) =>
 
 /** Synchronous `readPackageJson`, for code that is not asynchronous yet. Throws on failure. */
 export const readPackageJsonSync = (directory: string) => readPackageJsonFileSync(path.join(directory, PACKAGE_JSON));
+
+/**
+ * The names of the peer dependencies of a package that have to be installed along with it: all of them, except the
+ * ones that `peerDependenciesMeta` marks as optional and the ones that are excluded.
+ * @param pkg - The package.json of the package.
+ * @param exclude - The names to leave out. A string is taken for the list of its characters.
+ *
+ * Known edge cases, kept as they were: the fields are not checked, so peer dependencies that are a string or an array
+ * give the name `0`, and a meta that is `null` for a peer dependency throws a `TypeError`.
+ */
+export const getRequiredPeers = (
+  pkg: Pick<PackageJson, 'peerDependencies' | 'peerDependenciesMeta'>,
+  exclude: Iterable<string> = []
+): string[] => {
+  const optionalPeers = Rec.keys(Rec.filter(pkg.peerDependenciesMeta ?? {}, (meta) => !!meta.optional));
+
+  return Rec.keys(Struct.omit(pkg.peerDependencies ?? {}, [...optionalPeers, ...exclude]));
+};
