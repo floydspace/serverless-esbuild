@@ -306,6 +306,12 @@ describe('Yarn Packager', () => {
     });
   });
 
+  it('parses the lockfile as its trimmed text', () => {
+    expect(yarn.parseLockfile('\n# yarn lockfile v1\n\nlodash@^4:\n  version "4.17.21"\n')).toBe(
+      '# yarn lockfile v1\n\nlodash@^4:\n  version "4.17.21"'
+    );
+  });
+
   it('should skip install if the noInstall option is true', async () => {
     const yarnWithoutInstall = new Yarn({
       noInstall: true,

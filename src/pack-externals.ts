@@ -325,7 +325,7 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
   if (exists) {
     this.log.verbose('Package lock found - Using locked versions');
     try {
-      let packageLockFile = this.serverless.utils.readFileSync(packageLockPath);
+      let packageLockFile = packager.parseLockfile(await fse.readFile(packageLockPath, 'utf8'));
 
       packageLockFile = packager.rebaseLockfile(relativePath, packageLockFile);
       if (Predicate.isObject(packageLockFile)) {

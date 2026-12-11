@@ -6,6 +6,10 @@ export interface Packager {
   copyPackageSectionNames: Array<string>;
   mustCopyModules: boolean;
   getProdDependencies(cwd: string, depth?: number): Promise<DependenciesResult>;
+  /**
+   * Parses the contents of the service's lockfile.
+   */
+  parseLockfile(contents: string): JSONObject | string;
   rebaseLockfile(pathToPackageRoot: string, lockfile: JSONObject): JSONObject;
   install(cwd: string, extraArgs: Array<string>, useLockfile?: boolean): Promise<void>;
   prune(cwd: string): Promise<void>;
