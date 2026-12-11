@@ -1165,6 +1165,84 @@ describe('NPM Packager', () => {
     expect(result).toStrictEqual({ stdout: JSON.stringify(v7depsList) });
   });
 
+  it('should not store a dependency that has no _dependencies and no dependency tree', async () => {
+    spawnSpy.mockResolvedValueOnce({ stderr: '', stdout: '6.0.0' }).mockResolvedValueOnce({
+      stderr: '',
+      stdout: JSON.stringify({
+        name: 'serverless-example',
+        version: '1.0.0',
+        path: '/workdir/.esbuild/.build',
+        dependencies: {
+          a: { name: 'a', version: '1.0.0', path: '/workdir/.esbuild/.build/node_modules/a' },
+          b: {
+            name: 'b',
+            version: '2.0.0',
+            path: '/workdir/.esbuild/.build/node_modules/b',
+            _dependencies: {},
+          },
+        },
+      }),
+    });
+
+    const result = await npm.getProdDependencies(path);
+
+    // a missing _dependencies is not empty, so `a` is treated like a de-duped record, unlike `b`
+    expect(result).toStrictEqual({ dependencies: { b: { version: '2.0.0' } } });
+  });
+
+  describe('rebaseLockfile', () => {
+    it('should rebase a file: version relative to the package root', () => {
+      expect(npm.rebaseLockfile('../..', { version: 'file:lib' })).toEqual({ version: 'file:../../lib' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:../lib' })).toEqual({ version: 'file:../../../lib' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:./lib' })).toEqual({ version: 'file:../../lib' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:a' })).toEqual({ version: 'file:../../a' });
+    });
+
+    it('should keep a version that is not a relative file reference', () => {
+      expect(npm.rebaseLockfile('../..', { version: '1.2.3' })).toEqual({ version: '1.2.3' });
+      expect(npm.rebaseLockfile('../..', { version: '^1.0.0' })).toEqual({ version: '^1.0.0' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:/abs/lib' })).toEqual({ version: 'file:/abs/lib' });
+      expect(npm.rebaseLockfile('../..', { version: 'file:C:\\lib' })).toEqual({ version: 'file:C:\\lib' });
+      expect(npm.rebaseLockfile('../..', { version: './lib' })).toEqual({ version: './lib' });
+      expect(npm.rebaseLockfile('../..', { version: '../lib' })).toEqual({ version: '../lib' });
+    });
+
+    it('should use forward slashes when the package root has Windows separators', () => {
+      expect(npm.rebaseLockfile('..\\..', { version: 'file:lib' })).toEqual({ version: 'file:../../lib' });
+    });
+
+    it('should return a lockfile without a version as it is', () => {
+      expect(npm.rebaseLockfile('../..', { name: 'lib' })).toEqual({ name: 'lib' });
+    });
+
+    // the version of a lockfile that was parsed from a file can be of any type, which has to stay as it is
+    it.each([1, 1.5, 0, true, false, null, {}, []])('should keep the non-string version %p as it is', (version) => {
+      const lockfile = { version, name: 'x', lockfileVersion: 3 };
+
+      expect(() => npm.rebaseLockfile('../..', lockfile)).not.toThrow();
+      expect(npm.rebaseLockfile('../..', { ...lockfile })).toEqual({ version, name: 'x', lockfileVersion: 3 });
+    });
+  });
+
+  // a failed command is not always reported with a string stdout, which must not hide the original result
+  describe('a spawn error without a stdout', () => {
+    it.each([undefined, null])('should return the stdout %p when nothing critical was reported', async (stdout) => {
+      spawnSpy.mockResolvedValueOnce({ stderr: '', stdout: '7.0.0' });
+      spawnSpy.mockRejectedValueOnce(new utils.SpawnError('a spawn error', stdout as unknown as string, ''));
+
+      await expect(npm.getProdDependencies(path)).resolves.toStrictEqual({ stdout });
+    });
+
+    it('should still throw the error when something critical was reported', async () => {
+      spawnSpy.mockResolvedValueOnce({ stderr: '', stdout: '7.0.0' });
+      const error = new utils.SpawnError('a spawn error', undefined as unknown as string, 'a critical error');
+
+      spawnSpy.mockRejectedValueOnce(error);
+
+      await expect(npm.getProdDependencies(path)).rejects.toBe(error);
+    });
+  });
+
   describe('renderLockfile', () => {
     it('renders a package-lock.json', async () => {
       await expect(npm.renderLockfile(packages, { name: 'svc' })).toMatchFileSnapshot(

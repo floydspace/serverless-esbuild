@@ -1,10 +1,11 @@
 import * as Predicate from 'effect/Predicate';
-import { isEmpty, reduce, replace, split, startsWith } from 'ramda';
+import * as Str from 'effect/String';
 
 import { uniqueByNameAndVersion } from '../manifest';
 import type { BundledPackage } from '../manifest';
 import type { DependencyMap, JSONObject } from '../types';
 import { SpawnError, spawnProcess } from '../utils';
+import { formatPackageSpec, rebaseFileProtocol } from '../utils/version';
 import type { Packager } from './packager';
 
 // A flat `node_modules` folder, like npm creates. pnpm links the dependencies of a package inside its `.pnpm` store and
@@ -91,23 +92,14 @@ export class Pnpm implements Packager {
     } catch (err) {
       if (err instanceof SpawnError) {
         // Only exit with an error if we have critical npm errors for 2nd level inside
-        const errors = split('\n', err.stderr);
-        const failed = reduce(
-          (acc, error) => {
-            if (acc) {
-              return true;
-            }
-
-            return (
-              !isEmpty(error) &&
-              !ignoredPnpmErrors.some((ignoredError) => startsWith(`npm ERR! ${ignoredError.npmError}`, error))
-            );
-          },
-          false,
-          errors
+        const errors = err.stderr.split('\n');
+        const failed = errors.some(
+          (error) =>
+            !Str.isEmpty(error) &&
+            !ignoredPnpmErrors.some((ignoredError) => error.startsWith(`npm ERR! ${ignoredError.npmError}`))
         );
 
-        if (!failed && !isEmpty(err.stdout)) {
+        if (!failed && err.stdout !== '') {
           return { stdout: err.stdout };
         }
       }
@@ -121,9 +113,10 @@ export class Pnpm implements Packager {
    * because this file should be treated as internal to pnpm.
    */
   rebaseLockfile(pathToPackageRoot: string, lockfile: JSONObject) {
-    if (lockfile.version) {
+    // the lockfile was parsed from a file, so its version can be of any type, and only a string can be a file reference
+    if (Predicate.isString(lockfile.version)) {
       // eslint-disable-next-line no-param-reassign
-      lockfile.version = this._rebaseFileReferences(pathToPackageRoot, lockfile.version);
+      lockfile.version = rebaseFileProtocol(pathToPackageRoot, lockfile.version);
     }
 
     if (lockfile.dependencies) {
@@ -165,16 +158,6 @@ export class Pnpm implements Packager {
     );
   }
 
-  private _rebaseFileReferences(pathToPackageRoot: string, moduleVersion: string) {
-    if (/^file:[^/]{2}/.test(moduleVersion)) {
-      const filePath = replace(/^file:/, '', moduleVersion);
-
-      return replace(/\\/g, '/', `file:${pathToPackageRoot}/${filePath}`);
-    }
-
-    return moduleVersion;
-  }
-
   renderLockfile(packages: BundledPackage[]) {
     const unique = uniqueByNameAndVersion(packages);
 
@@ -186,7 +169,7 @@ export class Pnpm implements Packager {
       "lockfileVersion: '9.0'",
       '',
       'packages:',
-      ...unique.map((pkg) => `  "${pkg.name}@${pkg.version}":`),
+      ...unique.map((pkg) => `  "${formatPackageSpec(pkg.name, pkg.version)}":`),
     ].join('\n')}\n`;
   }
 }

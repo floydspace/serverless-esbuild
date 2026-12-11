@@ -2,7 +2,14 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 
-import { extractFunctionEntries, flatDep, getDepsFromBundle, isESM, stripEntryResolveExtensions } from '../helper';
+import {
+  extractFunctionEntries,
+  flatDep,
+  getDepsFromBundle,
+  isESM,
+  mergePackagePatterns,
+  stripEntryResolveExtensions,
+} from '../helper';
 import type { Configuration, DependencyMap, IFile } from '../types';
 import { toPosixPath } from '../utils/path';
 
@@ -743,5 +750,62 @@ describe('stripEntryResolveExtensions', () => {
   it('should ignore prefixes not inside the resolve extensions list', () => {
     const result = stripEntryResolveExtensions({ localPath: 'test.other.js' } as IFile, ['.custom.js']);
     expect(result.localPath).toEqual('test.other.js');
+  });
+});
+
+describe('mergePackagePatterns', () => {
+  it('should merge the include, the negated exclude and the patterns, in this order', () => {
+    expect(mergePackagePatterns({ patterns: ['p1', '!p2'], exclude: ['e1', 'e2'], include: ['i1', 'i2'] })).toEqual([
+      'i1',
+      'i2',
+      '!e1',
+      '!e2',
+      'p1',
+      '!p2',
+    ]);
+  });
+
+  it('should put the extra patterns last', () => {
+    expect(mergePackagePatterns({ include: ['i1'], exclude: ['e1'], patterns: ['p1'] }, ['!extra'])).toEqual([
+      'i1',
+      '!e1',
+      'p1',
+      '!extra',
+    ]);
+  });
+
+  it('should keep only the first of the duplicates, also across the sections and the extra patterns', () => {
+    expect(
+      mergePackagePatterns({ include: ['a', 'a', '!b'], exclude: ['b', 'c'], patterns: ['c', '!c', 'a'] }, ['!c', 'z'])
+    ).toEqual(['a', '!b', '!c', 'c', 'z']);
+  });
+
+  it('should negate every exclude pattern as it is, also when it is negated already', () => {
+    expect(mergePackagePatterns({ exclude: ['!a'] })).toEqual(['!!a']);
+  });
+
+  it.each([
+    ['a package without sections', {}],
+    ['sections without patterns', { include: [], exclude: [], patterns: [] }],
+    ['no package at all', undefined],
+  ])('should return only the extra patterns for %s', (_name, servicePackage) => {
+    expect(mergePackagePatterns(servicePackage)).toEqual([]);
+    expect(mergePackagePatterns(servicePackage, ['x'])).toEqual(['x']);
+  });
+
+  it('should handle a package with only one of the sections', () => {
+    expect(mergePackagePatterns({ include: ['i'] })).toEqual(['i']);
+    expect(mergePackagePatterns({ exclude: ['e'] })).toEqual(['!e']);
+    expect(mergePackagePatterns({ patterns: ['p'] })).toEqual(['p']);
+  });
+
+  it('should not modify the package or the extra patterns', () => {
+    const servicePackage = { include: ['i'], exclude: ['e'], patterns: ['p'] };
+    const extra = ['x'];
+
+    mergePackagePatterns(servicePackage, extra);
+
+    expect(servicePackage).toEqual({ include: ['i'], exclude: ['e'], patterns: ['p'] });
+    expect(extra).toEqual(['x']);
   });
 });

@@ -1,22 +1,22 @@
 import assert from 'node:assert';
 import path from 'node:path';
-import * as Predicate from 'effect/Predicate';
+import * as Arr from 'effect/Array';
 import fs from 'fs-extra';
 import globby from 'globby';
 
-import { concat, mergeDeepRight } from 'ramda';
+import { mergeDeepRight } from 'ramda';
 import type Serverless from 'serverless';
 import type ServerlessPlugin from 'serverless/classes/Plugin';
 import chokidar from 'chokidar';
 import anymatch from 'anymatch';
 
 import {
-  asArray,
   assertIsString,
   assertIsSupportedRuntime,
   buildServerlessV3LoggerFromLegacyLogger,
   extractFunctionEntries,
   isNodeMatcherKey,
+  mergePackagePatterns,
   providerRuntimeMatcher,
 } from './helper';
 import { packExternalModules } from './pack-externals';
@@ -287,7 +287,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
     }
 
     for (const fn of Object.values(this.functions)) {
-      const fnPatterns = asArray(fn.package?.patterns).filter(Predicate.isString);
+      const fnPatterns = Arr.ensure(fn.package?.patterns ?? []);
 
       for (const pattern of fnPatterns) {
         if (pattern.startsWith('!')) {
@@ -382,8 +382,8 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
   watch(): void {
     assert(this.buildOptions, 'buildOptions is not defined');
 
-    const defaultPatterns = asArray(this.buildOptions.watch.pattern).filter(Predicate.isString);
-    const defaultIgnored = asArray(this.buildOptions.watch.ignore).filter(Predicate.isString);
+    const defaultPatterns = Arr.ensure(this.buildOptions.watch.pattern ?? []);
+    const defaultIgnored = Arr.ensure(this.buildOptions.watch.ignore ?? []);
 
     const { patterns, ignored } = this.packagePatterns;
 
@@ -413,24 +413,11 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
     // exclude serverless-esbuild
     this.serverless.service.package = {
       ...(this.serverless.service.package || {}),
-      patterns: [
-        ...new Set([
-          ...(this.serverless.service.package?.include || []),
-          ...(this.serverless.service.package?.exclude || []).map(concat('!')),
-          ...(this.serverless.service.package?.patterns || []),
-          '!node_modules/serverless-esbuild',
-        ]),
-      ],
+      patterns: mergePackagePatterns(this.serverless.service.package, ['!node_modules/serverless-esbuild']),
     };
 
     for (const fn of Object.values(this.functions)) {
-      const patterns = [
-        ...new Set([
-          ...(fn.package?.include || []),
-          ...(fn.package?.exclude || []).map(concat('!')),
-          ...(fn.package?.patterns || []),
-        ]),
-      ];
+      const patterns = mergePackagePatterns(fn.package);
 
       fn.package = {
         ...(fn.package || {}),
@@ -448,7 +435,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
 
     const { service } = this.serverless;
 
-    const patterns = asArray(service.package.patterns).filter(Predicate.isString);
+    const patterns = Arr.ensure(service.package.patterns ?? []);
 
     if (
       patterns.length > 0 &&
@@ -471,9 +458,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
 
       if (
         anymatch(
-          asArray(fn.package?.patterns)
-            .filter(Predicate.isString)
-            .filter((pattern) => !pattern.startsWith('!')),
+          Arr.ensure(fn.package?.patterns ?? []).filter((pattern) => !pattern.startsWith('!')),
           filename
         )
       ) {
@@ -492,7 +477,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
 
     const { service } = this.serverless;
 
-    const packagePatterns = asArray(service.package.patterns).filter(Predicate.isString);
+    const packagePatterns = Arr.ensure(service.package.patterns ?? []);
 
     // include any "extras" from the "patterns" section
     if (packagePatterns.length) {
@@ -507,7 +492,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
 
     // include any "extras" from the individual function "patterns" section
     for (const [functionAlias, fn] of Object.entries(this.functions)) {
-      const patterns = asArray(fn.package?.patterns).filter(Predicate.isString);
+      const patterns = Arr.ensure(fn.package?.patterns ?? []);
 
       if (!patterns.length) {
         continue;

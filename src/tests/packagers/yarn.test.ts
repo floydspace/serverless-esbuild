@@ -315,6 +315,23 @@ describe('Yarn Packager', () => {
     expect(spawnSpy).toHaveBeenCalledTimes(0);
   });
 
+  // a failed command is not always reported with a string stdout, which must not hide the original result
+  describe('a spawn error without a stdout', () => {
+    it.each([undefined, null])('should return the stdout %p when nothing critical was reported', async (stdout) => {
+      spawnSpy.mockRejectedValueOnce(new utils.SpawnError('a spawn error', stdout as unknown as string, ''));
+
+      await expect(yarn.getProdDependencies(path)).resolves.toStrictEqual({ stdout });
+    });
+
+    it('should still throw the error when something critical was reported', async () => {
+      const error = new utils.SpawnError('a spawn error', undefined as unknown as string, 'a critical error');
+
+      spawnSpy.mockRejectedValueOnce(error);
+
+      await expect(yarn.getProdDependencies(path)).rejects.toBe(error);
+    });
+  });
+
   describe('renderLockfile', () => {
     it('renders a yarn.lock', async () => {
       await expect(yarn.renderLockfile(packages)).toMatchFileSnapshot('../fixtures/lockfiles/yarn.lock');
