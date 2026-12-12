@@ -14,6 +14,7 @@ import { DEFAULT_EXTENSIONS } from './constants';
 import { readPackageJsonSync } from './utils/package-json';
 import { extractImportedModules } from './utils/module';
 import { toPosixPath } from './utils/path';
+import { matchesAnyPattern } from './utils/pattern';
 
 export function assertIsString(input: unknown, message = 'input is not a string'): asserts input is string {
   if (!Predicate.isString(input)) {
@@ -100,12 +101,10 @@ export function extractFunctionEntries(
  * Takes a dependency graph and returns a flat list of required production dependencies for all or the filtered deps
  * @param root the root of the dependency tree
  * @param rootDepsFilter array of top level root dependencies to whitelist
- * @param excludes dependencies to leave out, together with the dependencies only they bring in.
+ * @param excludes dependencies to leave out, together with the dependencies only they bring in. Names may contain a `*`.
  */
 export const flatDep = (root: DependencyMap, rootDepsFilter: string[], excludes: string[] = []): string[] => {
   const flattenedDependencies = new Set<string>();
-
-  const excluded = new Set(excludes);
 
   /**
    *
@@ -122,7 +121,7 @@ export const flatDep = (root: DependencyMap, rootDepsFilter: string[], excludes:
       }
 
       // excluded dependencies are skipped together with everything they would bring in
-      if (excluded.has(depName)) {
+      if (matchesAnyPattern(excludes, depName)) {
         return;
       }
 

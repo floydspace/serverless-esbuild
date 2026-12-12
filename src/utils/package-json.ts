@@ -2,10 +2,10 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Rec from 'effect/Record';
 import * as Schema from 'effect/Schema';
-import * as Struct from 'effect/Struct';
 import path from 'path';
 
 import { FsUtils } from './effect-fs';
+import { matchesAnyPattern } from './pattern';
 
 export const PACKAGE_JSON = 'package.json';
 
@@ -59,7 +59,7 @@ export const readPackageJsonSync = (directory: string) => readPackageJsonFileSyn
  * The names of the peer dependencies of a package that have to be installed along with it: all of them, except the
  * ones that `peerDependenciesMeta` marks as optional and the ones that are excluded.
  * @param pkg - The package.json of the package.
- * @param exclude - The names to leave out. A string is taken for the list of its characters.
+ * @param exclude - The names to leave out, which may contain a `*`. A string is taken for the list of its characters.
  *
  * Known edge cases, kept as they were: the fields are not checked, so peer dependencies that are a string or an array
  * give the name `0`, and a meta that is `null` for a peer dependency throws a `TypeError`.
@@ -70,5 +70,9 @@ export const getRequiredPeers = (
 ): string[] => {
   const optionalPeers = Rec.keys(Rec.filter(pkg.peerDependenciesMeta ?? {}, (meta) => !!meta.optional));
 
-  return Rec.keys(Struct.omit(pkg.peerDependencies ?? {}, [...optionalPeers, ...exclude]));
+  const excluded = [...exclude];
+
+  return Rec.keys(pkg.peerDependencies ?? {}).filter(
+    (name) => !optionalPeers.includes(name) && !matchesAnyPattern(excluded, name)
+  );
 };
