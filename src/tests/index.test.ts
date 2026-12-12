@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import fs from 'fs-extra';
 import type Serverless from 'serverless';
+import type ServerlessPlugin from 'serverless/classes/Plugin';
 import type Service from 'serverless/classes/Service';
 
 import EsbuildServerlessPlugin from '../index';
@@ -175,6 +176,46 @@ describe('Watch ignore', () => {
     const plugin = await init({ watch: { ignore: [] } });
 
     expect(plugin.buildOptions?.watch.ignore).toEqual([]);
+  });
+});
+
+describe('Per-function disposeContext', () => {
+  const setup = async (esbuild: Record<string, unknown> = {}) => {
+    const warning = vi.fn();
+    const logDeprecation = vi.fn();
+    const serverless = mockServerlessConfig({
+      custom: { esbuild },
+      functions: {
+        hello1: { handler: 'hello1.handler', events: [], disposeContext: false } as never,
+        hello2: { handler: 'hello2.handler', events: [] },
+      },
+    });
+    (serverless as unknown as { logDeprecation: typeof logDeprecation }).logDeprecation = logDeprecation;
+    const plugin = new EsbuildServerlessPlugin(serverless, mockOptions, {
+      log: { warning },
+    } as unknown as ServerlessPlugin.Logging);
+    await plugin.hooks.initialize?.();
+    return { plugin, warning, logDeprecation };
+  };
+
+  it('should report a deprecation through serverless and ignore the per-function value', async () => {
+    const { plugin, logDeprecation } = await setup();
+
+    expect(plugin.functions).toBeDefined();
+
+    expect(logDeprecation).toHaveBeenCalledWith(
+      'ESBUILD_FUNCTION_DISPOSE_CONTEXT',
+      expect.stringContaining('"hello1"')
+    );
+    expect(plugin.buildOptions?.disposeContext).toBe(true);
+  });
+
+  it('should keep the global disposeContext value', async () => {
+    const { plugin } = await setup({ disposeContext: false });
+
+    expect(plugin.functions).toBeDefined();
+
+    expect(plugin.buildOptions?.disposeContext).toBe(false);
   });
 });
 
