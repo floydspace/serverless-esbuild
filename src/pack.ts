@@ -5,7 +5,6 @@ import path from 'path';
 import pMap from 'p-map';
 import fs from 'fs-extra';
 import globby from 'globby';
-import { intersection } from 'ramda';
 import semver from 'semver';
 import type Serverless from 'serverless';
 
@@ -15,6 +14,7 @@ import { writeManifest, collectInstalledPackages } from './manifest';
 import { getPackager } from './packagers';
 import { humanSize, zip } from './utils';
 import { trimExtension } from './utils/path';
+import { matchesAnyPattern } from './utils/pattern';
 
 import type EsbuildServerlessPlugin from './index';
 import type {
@@ -278,7 +278,7 @@ export async function pack(this: EsbuildServerlessPlugin) {
 
     if (hasExternals && packagerDependenciesList.dependencies) {
       const bundleDeps = getDepsFromBundle(path.join(buildDirPath, bundlePath), isESM(buildOptions));
-      const bundleExternals = intersection(bundleDeps, externals);
+      const bundleExternals = bundleDeps.filter((dep) => matchesAnyPattern(externals, dep));
 
       depWhiteList = flatDep(packagerDependenciesList.dependencies, bundleExternals, excludedDeps);
     }

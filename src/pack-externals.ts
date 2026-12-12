@@ -17,6 +17,7 @@ import { findProjectRoot, findUp } from './utils';
 import type EsbuildServerlessPlugin from './index';
 import { assertIsString } from './helper';
 import { getRequiredPeers, readPackageJsonFileSync } from './utils/package-json';
+import { expandPatterns, matchesAnyPattern } from './utils/pattern';
 import { formatPackageSpec, isWorkspaceProtocol, toDependencyMap } from './utils/version';
 import type { PackageJson } from './utils/package-json';
 
@@ -162,6 +163,34 @@ export function getProdModules(
   return prodModules;
 }
 
+/**
+ * The external modules to pack: the names in `external`, with each pattern replaced by the dependencies of the service
+ * it matches, without the ones that `exclude` leaves out.
+ * @this - The active plugin instance
+ */
+export function resolveExternalModules(
+  this: EsbuildServerlessPlugin,
+  externals: string[],
+  packageJsonPath: string
+): { external: string }[] {
+  const packageJson = Option.getOrThrowWith(
+    readPackageJsonFileSync(packageJsonPath),
+    () => new Error(`Cannot find ${packageJsonPath}`)
+  );
+
+  const { names, unmatched } = expandPatterns(externals, Rec.keys(packageJson.dependencies ?? {}));
+
+  unmatched.forEach((pattern) => {
+    this.log.warning(
+      `WARNING: The external pattern '${pattern}' matches none of the dependencies in ${packageJsonPath}.`
+    );
+  });
+
+  return names
+    .filter((external) => !matchesAnyPattern(this.buildOptions?.exclude ?? [], external))
+    .map((external) => ({ external }));
+}
+
 export function nodeExternalsPluginUtilsPath(): string | undefined {
   try {
     const resolvedPackage = require.resolve('esbuild-node-externals/dist/utils', {
@@ -284,7 +313,7 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
   this.log.debug(`Fetch dependency graph from ${packageJson}`);
 
   // (1) Generate dependency composition
-  const externalModules = externals.map((external) => ({ external }));
+  const externalModules = resolveExternalModules.call(this, externals, packageJsonPath);
   const compositeModules = Arr.dedupe(getProdModules.call(this, externalModules, packageJsonPath, rootPackageJsonPath));
 
   if (Arr.isArrayEmpty(compositeModules)) {

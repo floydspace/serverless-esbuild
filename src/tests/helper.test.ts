@@ -535,6 +535,18 @@ describe('isESM', () => {
 });
 
 describe('flatDeps', () => {
+  describe('exclude patterns', () => {
+    it('should skip the dependencies that match a pattern with a *, together with what only they bring in', () => {
+      const depMap: DependencyMap = {
+        'aws-sdk-core': { dependencies: { 'aws-sdk-dep': { version: '1.0.0' } }, version: '1.0.0' },
+        'aws-sdk-dep': { version: '1.0.0' },
+        lodash: { version: '4.0.0' },
+      };
+
+      expect(flatDep(depMap, ['aws-sdk-core', 'lodash'], ['aws-*'])).toStrictEqual(['lodash']);
+    });
+  });
+
   describe('basic', () => {
     it('should pull all the dependencies from samchungy-a and samchungy-b', () => {
       const depMap: DependencyMap = {

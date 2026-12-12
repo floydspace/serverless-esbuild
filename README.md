@@ -82,7 +82,7 @@ See [example folder](examples) for some example configurations.
 | `bundledManifest` | A boolean that adds a lockfile (`package-lock.json`, `yarn.lock` or `pnpm-lock.yaml`, following `packager`) listing the dependencies bundled into each function, plus installed `external` ones, to the root of its ZIP. See [Dependency manifest](#dependency-manifest). | `false` |
 | `concurrency`          | The number of concurrent bundle operations to run at once. eg. `8`. _NOTE_: This can be memory intensive and could produce slower builds.                                                          | `Infinity`                                          |
 | `zipConcurrency`       | The number of concurrent zip operations to run at once. eg. `8`. _NOTE_: This can be memory intensive and could produce slower builds.                                                             | `Infinity`                                          |
-| `exclude`              | An array of dependencies to exclude from the Lambda. Named packages are passed to the esbuild `external` option and are left out of the packed dependencies, together with the dependencies only they bring in. Set to `*` to bundle everything and skip packaging `node_modules`. For dependencies provided by a layer, see [Dependencies in a layer](#dependencies-in-a-layer) | `['aws-sdk']`                                       |
+| `exclude`              | An array of dependencies to exclude from the Lambda. Named packages and patterns with a `*`, such as `aws-*`, are passed to the esbuild `external` option and are left out of the packed dependencies, together with the dependencies only they bring in. Set to `*` to bundle everything and skip packaging `node_modules`. For dependencies provided by a layer, see [Dependencies in a layer](#dependencies-in-a-layer) | `['aws-sdk']`                                       |
 | `installExtraArgs`     | Optional arguments passed to npm or yarn for `external` dependency resolution. eg. `['--legacy-peer-deps']` for npm v7+ to use legacy `peerDependency` resolution behavior                         | `[]`                                                |
 | `keepOutputDirectory`  | Keeps the `.esbuild` output folder. Useful for debugging.                                                                                                                                          | `false`                                             |
 | `nativeZip`            | Uses the system's `zip` executable to create archives. _NOTE_: This will produce non-deterministic archives which causes a Serverless deployment update on every deploy.                           | `false`                                             |
@@ -287,6 +287,17 @@ custom:
     external:
       - 'my-package-name'
       - 'another-package-name'
+```
+
+`external` and `exclude` accept a `*` that matches any characters in a package name, as esbuild does. A pattern in `external` packs every dependency in `package.json` that it matches, and a pattern in `exclude` leaves out every package it matches, along with the dependencies only those packages bring in. A pattern in `external` that matches no dependency logs a warning.
+
+```yml
+custom:
+  esbuild:
+    external:
+      - '@middy/*'
+    exclude:
+      - 'aws-*'
 ```
 
 ### Dependencies in a layer
