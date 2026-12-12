@@ -9,6 +9,10 @@ export type Plugins = Plugin[];
 export type ReturnPluginsFn = (sls: Serverless) => Plugins;
 export type ESMPluginsModule = { default: Plugins | ReturnPluginsFn };
 
+export type ServerlessWithDeprecation = Serverless & {
+  logDeprecation?: (code: string, message: string) => void;
+};
+
 export interface ImprovedServerlessOptions extends Serverless.Options {
   package?: string;
 }
@@ -56,6 +60,7 @@ export interface Configuration extends EsbuildOptions {
 }
 
 export interface EsbuildFunctionDefinitionHandler extends Serverless.FunctionDefinitionHandler {
+  /** @deprecated Ignored. Use the global `custom.esbuild.disposeContext` instead. */
   disposeContext?: boolean;
   skipEsbuild: boolean;
   esbuildEntrypoint?: string;

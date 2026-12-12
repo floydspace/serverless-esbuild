@@ -35,6 +35,7 @@ import type {
   Plugins,
   ReturnPluginsFn,
   ESMPluginsModule,
+  ServerlessWithDeprecation,
 } from './types';
 import { isESMModule } from './utils';
 
@@ -70,7 +71,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
 
   log: ServerlessPlugin.Logging['log'];
 
-  serverless: Serverless;
+  serverless: ServerlessWithDeprecation;
 
   options: ImprovedServerlessOptions;
 
@@ -236,7 +237,13 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
     for (const [functionAlias, fn] of Object.entries(functions)) {
       const currFn = fn as EsbuildFunctionDefinitionHandler;
       if (this.isFunctionDefinitionHandler(currFn) && this.isNodeFunction(currFn)) {
-        buildOptions.disposeContext = currFn.disposeContext ? currFn.disposeContext : buildOptions.disposeContext; // disposeContext configuration can be overridden per function
+        if (currFn.disposeContext !== undefined) {
+          this.serverless.logDeprecation?.(
+            'ESBUILD_FUNCTION_DISPOSE_CONTEXT',
+            `Function "${functionAlias}": the per-function "disposeContext" option is deprecated and ignored. Use "custom.esbuild.disposeContext" instead.`
+          );
+        }
+
         if (buildOptions.skipBuild && !buildOptions.skipBuildExcludeFns?.includes(functionAlias)) {
           currFn.skipEsbuild = true;
         }
