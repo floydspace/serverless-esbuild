@@ -5,6 +5,8 @@
     "start": "sls offline"
   },
   "dependencies": {
+    "@middy/core": "5.4.7",
+    "@middy/util": "5.4.7",
     "isin-validator": "1.1.1",
     "lodash": "4.18.1",
     "semver": "7.6.3"

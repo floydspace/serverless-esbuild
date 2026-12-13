@@ -29,3 +29,9 @@ functions:
       - http:
           path: hello2
           method: get
+  hello3:
+    handler: hello3.handler
+    events:
+      - http:
+          path: hello3
+          method: get

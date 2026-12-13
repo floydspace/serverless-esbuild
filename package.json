@@ -64,6 +64,8 @@
     "semver": "^7.3.8"
   },
   "devDependencies": {
+    "@middy/core": "5.4.7",
+    "@middy/util": "5.4.7",
     "@commitlint/cli": "^17.3.0",
     "@commitlint/config-conventional": "^17.3.0",
     "@floydspace/eslint-config": "^1.38.1",

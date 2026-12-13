@@ -3,7 +3,7 @@ import path from 'path';
 
 import fs from 'fs-extra';
 
-import { getModuleVersion, getProdModules } from '../pack-externals';
+import { getModuleVersion, getProdModules, resolveExternalModules } from '../pack-externals';
 
 import type EsbuildServerlessPlugin from '../index';
 
@@ -160,5 +160,51 @@ describe('pack-externals/getProdModules peer edge cases', () => {
 
     expect(modules).toEqual(['lib@^1.0.0', 'peer@^2.0.0']);
     expect(warning).not.toHaveBeenCalled();
+  });
+});
+
+describe('pack-externals/resolveExternalModules', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'serverless-esbuild-resolve-externals-'));
+    fs.outputJsonSync(path.join(root, 'package.json'), {
+      dependencies: { '@middy/core': '^5.0.0', '@middy/util': '^5.0.0', 'aws-sdk': '^2.0.0', lodash: '^4.0.0' },
+    });
+  });
+
+  afterEach(() => {
+    fs.removeSync(root);
+  });
+
+  const resolve = (externals: string[], exclude: string[] = []) => {
+    const warning = vi.fn();
+    const plugin = { log: { warning }, buildOptions: { exclude } } as unknown as EsbuildServerlessPlugin;
+
+    const modules = resolveExternalModules.call(plugin, externals, path.join(root, 'package.json'));
+
+    return { warning, modules: modules.map(({ external }) => external) };
+  };
+
+  it('should keep the named externals', () => {
+    expect(resolve(['lodash', 'aws-sdk']).modules).toEqual(['lodash', 'aws-sdk']);
+  });
+
+  it('should replace a pattern by the dependencies it matches', () => {
+    expect(resolve(['@middy/*']).modules).toEqual(['@middy/core', '@middy/util']);
+  });
+
+  it('should warn about a pattern that matches no dependency', () => {
+    const { warning, modules } = resolve(['@nothing/*', 'lodash']);
+
+    expect(modules).toEqual(['lodash']);
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('@nothing/*'));
+  });
+
+  it('should leave out the externals that match an exclude pattern', () => {
+    expect(resolve(['@middy/*', 'lodash', 'aws-sdk'], ['aws-*', '@middy/util']).modules).toEqual([
+      '@middy/core',
+      'lodash',
+    ]);
   });
 });

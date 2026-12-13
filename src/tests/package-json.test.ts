@@ -184,7 +184,15 @@ describe('getRequiredPeers', () => {
     );
 
     it('should take an exclude that is a string for the list of its characters', () => {
-      expect(getRequiredPeers({ peerDependencies: { a: '1', '*': '2' } }, '*')).toEqual(['a']);
+      expect(getRequiredPeers({ peerDependencies: { a: '1', b: '2', c: '3' } }, 'ab')).toEqual(['c']);
+    });
+  });
+
+  describe('exclude patterns', () => {
+    it('should leave out the peer dependencies that match a pattern with a *', () => {
+      const peerDependencies = { '@aws-sdk/client-s3': '1', '@aws-sdk/types': '1', zod: '3' };
+
+      expect(getRequiredPeers({ peerDependencies }, ['@aws-sdk/*'])).toEqual(['zod']);
     });
   });
 });
