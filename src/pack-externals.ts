@@ -187,7 +187,7 @@ export function resolveExternalModules(
   });
 
   return names
-    .filter((external) => !matchesAnyPattern(this.buildOptions?.exclude ?? [], external))
+    .filter((external) => !matchesAnyPattern(external, this.buildOptions?.exclude ?? []))
     .map((external) => ({ external }));
 }
 

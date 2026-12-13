@@ -24,6 +24,13 @@ test('config', () => {
     expect(fs.existsSync(path.join(testArtifactPath, 'node_modules', dependency, 'package.json'))).toBe(true);
   }
 
+  // `@middy/*` from config.js is expanded to the `@middy/core` and `@middy/util` dependencies, both packed
+  const hello3Contents = fs.readFileSync(path.join(testArtifactPath, 'hello3.js')).toString();
+  expect(hello3Contents).toContain('require("@middy/core")');
+  for (const dependency of ['@middy/core', '@middy/util']) {
+    expect(fs.existsSync(path.join(testArtifactPath, 'node_modules', dependency, 'package.json'))).toBe(true);
+  }
+
   // `bundledManifest: true` from config.js: each zip carries a pnpm-lock.yaml with its own dependencies,
   // `lodash` is external in hello1 and `isin-validator` in hello2, which also bundles `semver`
   const pnpmLock = (zipName: string) =>

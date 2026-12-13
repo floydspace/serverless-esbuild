@@ -278,7 +278,7 @@ export async function pack(this: EsbuildServerlessPlugin) {
 
     if (hasExternals && packagerDependenciesList.dependencies) {
       const bundleDeps = getDepsFromBundle(path.join(buildDirPath, bundlePath), isESM(buildOptions));
-      const bundleExternals = bundleDeps.filter((dep) => matchesAnyPattern(externals, dep));
+      const bundleExternals = bundleDeps.filter(matchesAnyPattern(externals));
 
       depWhiteList = flatDep(packagerDependenciesList.dependencies, bundleExternals, excludedDeps);
     }

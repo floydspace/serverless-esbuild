@@ -3,41 +3,57 @@ import { expandPatterns, matchesAnyPattern, matchesPattern } from '../utils/patt
 describe('pattern/matchesPattern', () => {
   it('should match a plain name only to itself', () => {
     expect(matchesPattern('aws-sdk', 'aws-sdk')).toBe(true);
-    expect(matchesPattern('aws-sdk', 'aws-sdk-v2')).toBe(false);
+    expect(matchesPattern('aws-sdk-v2', 'aws-sdk')).toBe(false);
   });
 
   it('should match any run of characters, including none, for a *', () => {
-    expect(matchesPattern('@middy/*', '@middy/core')).toBe(true);
-    expect(matchesPattern('@middy/*', '@middy/')).toBe(true);
-    expect(matchesPattern('aws-*', 'aws-sdk')).toBe(true);
-    expect(matchesPattern('*-sdk', 'aws-sdk')).toBe(true);
-    expect(matchesPattern('a*c', 'abbbc')).toBe(true);
-    expect(matchesPattern('*', 'anything')).toBe(true);
+    expect(matchesPattern('@middy/core', '@middy/*')).toBe(true);
+    expect(matchesPattern('@middy/', '@middy/*')).toBe(true);
+    expect(matchesPattern('aws-sdk', 'aws-*')).toBe(true);
+    expect(matchesPattern('aws-sdk', '*-sdk')).toBe(true);
+    expect(matchesPattern('abbbc', 'a*c')).toBe(true);
+    expect(matchesPattern('anything', '*')).toBe(true);
   });
 
   it('should keep the rest of the pattern anchored to the whole name', () => {
-    expect(matchesPattern('@middy/*', 'x@middy/core')).toBe(false);
-    expect(matchesPattern('aws-*', 'my-aws-sdk')).toBe(false);
-    expect(matchesPattern('a*c', 'abcd')).toBe(false);
+    expect(matchesPattern('x@middy/core', '@middy/*')).toBe(false);
+    expect(matchesPattern('my-aws-sdk', 'aws-*')).toBe(false);
+    expect(matchesPattern('abcd', 'a*c')).toBe(false);
   });
 
   it('should take the other characters of a pattern literally', () => {
-    expect(matchesPattern('lodash.*', 'lodashXmerge')).toBe(false);
-    expect(matchesPattern('lodash.*', 'lodash.merge')).toBe(true);
-    expect(matchesPattern('a+b*', 'aab')).toBe(false);
-    expect(matchesPattern('(a)*', '(a)b')).toBe(true);
+    expect(matchesPattern('lodashXmerge', 'lodash.*')).toBe(false);
+    expect(matchesPattern('lodash.merge', 'lodash.*')).toBe(true);
+    expect(matchesPattern('aab', 'a+b*')).toBe(false);
+    expect(matchesPattern('(a)b', '(a)*')).toBe(true);
+  });
+});
+
+describe('pattern/matchesPattern data last', () => {
+  it('should be usable to filter names', () => {
+    expect(['@middy/core', 'lodash', '@middy/util'].filter(matchesPattern('@middy/*'))).toEqual([
+      '@middy/core',
+      '@middy/util',
+    ]);
   });
 });
 
 describe('pattern/matchesAnyPattern', () => {
+  it('should be usable to filter names as data last', () => {
+    expect(['@middy/core', 'lodash', 'aws-sdk'].filter(matchesAnyPattern(['aws-*', 'lodash']))).toEqual([
+      'lodash',
+      'aws-sdk',
+    ]);
+  });
+
   it('should match when one of the patterns matches', () => {
-    expect(matchesAnyPattern(['aws-sdk', '@middy/*'], '@middy/core')).toBe(true);
-    expect(matchesAnyPattern(['aws-sdk', '@middy/*'], 'aws-sdk')).toBe(true);
+    expect(matchesAnyPattern('@middy/core', ['aws-sdk', '@middy/*'])).toBe(true);
+    expect(matchesAnyPattern('aws-sdk', ['aws-sdk', '@middy/*'])).toBe(true);
   });
 
   it('should not match when none of the patterns matches or there are none', () => {
-    expect(matchesAnyPattern(['aws-sdk', '@middy/*'], 'lodash')).toBe(false);
-    expect(matchesAnyPattern([], 'lodash')).toBe(false);
+    expect(matchesAnyPattern('lodash', ['aws-sdk', '@middy/*'])).toBe(false);
+    expect(matchesAnyPattern('lodash', [])).toBe(false);
   });
 });
 

@@ -73,6 +73,6 @@ export const getRequiredPeers = (
   const excluded = [...exclude];
 
   return Rec.keys(pkg.peerDependencies ?? {}).filter(
-    (name) => !optionalPeers.includes(name) && !matchesAnyPattern(excluded, name)
+    (name) => !optionalPeers.includes(name) && !matchesAnyPattern(name, excluded)
   );
 };

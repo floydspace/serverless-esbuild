@@ -121,7 +121,7 @@ export const flatDep = (root: DependencyMap, rootDepsFilter: string[], excludes:
       }
 
       // excluded dependencies are skipped together with everything they would bring in
-      if (matchesAnyPattern(excludes, depName)) {
+      if (matchesAnyPattern(depName, excludes)) {
         return;
       }
 

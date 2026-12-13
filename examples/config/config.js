@@ -6,7 +6,7 @@ module.exports = () => {
     minify: true,
     sourcemap: false,
     keepNames: true,
-    external: ['lodash', 'isin-validator'],
+    external: ['lodash', 'isin-validator', '@middy/*'],
     plugins: [
       {
         name: 'log-lodash',
