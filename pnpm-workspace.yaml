@@ -5,9 +5,11 @@ packages:
 catalog:
   eslint: ^8.56.0
 
-# Force every dependency to use the root eslint version.
+# Keep eslint consistent and force patched versions of semver and readdir-glob's minimatch dependency.
 overrides:
   eslint: 'catalog:'
+  readdir-glob: ^4.0.0
+  'semver@^7.0.0': ^7.8.6
 
 allowBuilds:
   esbuild: true

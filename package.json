@@ -61,7 +61,7 @@
     "js-yaml": "^4.3.2",
     "p-map": "^4.0.0",
     "ramda": "^0.28.0",
-    "semver": "^7.3.8"
+    "semver": "^7.8.6"
   },
   "devDependencies": {
     "@middy/core": "5.4.7",

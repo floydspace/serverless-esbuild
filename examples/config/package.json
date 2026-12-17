@@ -9,7 +9,7 @@
     "@middy/util": "5.4.7",
     "isin-validator": "1.1.1",
     "lodash": "4.18.1",
-    "semver": "7.6.3"
+    "semver": "7.8.6"
   },
   "devDependencies": {
     "@types/lodash": "4.14.185",
