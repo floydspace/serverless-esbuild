@@ -1,5 +1,5 @@
-import archiver from 'archiver';
-import { bestzip } from 'bestzip';
+import { ZipArchive } from 'archiver';
+import bestzip from 'bestzip';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import execa from 'execa';
@@ -100,7 +100,7 @@ export const zip = async (zipPath: string, filesPathList: IFiles, useNativeZip =
 };
 
 function nodeZip(zipPath: string, filesPathList: IFiles): Promise<void> {
-  const zipArchive = archiver.create('zip');
+  const zipArchive = new ZipArchive();
   const output = fs.createWriteStream(zipPath);
 
   // write zip
