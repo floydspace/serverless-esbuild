@@ -4,7 +4,7 @@ Thanks for helping improve `serverless-esbuild`! This guide covers how to set up
 
 ## Prerequisites
 
-- Node.js v22.13 or newer, which is what pnpm 11 requires. The plugin itself supports Node.js v18+ (see the [README](README.md#features)), but CI runs v22, v24 and v26.
+- Node.js v22.13 or newer, which is what pnpm 11 requires. The plugin itself requires Node.js v22 or newer (see the [README](README.md#features)), and CI runs v22, v24 and v26.
 - [pnpm](https://pnpm.io/installation) v11. The exact version is pinned in the `packageManager` field of `package.json`, and pnpm downloads it automatically when yours differs.
   - Node.js v25+ no longer bundles Corepack. Install pnpm directly, for example `npm install -g pnpm`.
   - Use pnpm only. Do not run `npm install` or `yarn install` in the repo root, and do not commit `package-lock.json` or `yarn.lock`.

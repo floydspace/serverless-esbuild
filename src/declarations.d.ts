@@ -5,5 +5,5 @@ declare module 'bestzip' {
     cwd: string;
   };
 
-  export function bestzip(options: BestZipOptions): Promise<void>;
+  export default function bestzip(options: BestZipOptions): Promise<void>;
 }
