@@ -118,7 +118,12 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
 
     type ContextFn = (opts: typeof options) => Promise<BuildContext>;
     type WithContext = typeof pkg & { context?: ContextFn };
-    const context = buildOptions.skipRebuild ? undefined : await (pkg as WithContext).context?.(options);
+    const pendingContext = buildOptions.skipRebuild ? undefined : (pkg as WithContext).context?.(options);
+
+    // track it before awaiting, so that it is disposed of even when this or another build fails
+    if (pendingContext) this.buildContexts.push(pendingContext);
+
+    const context = await pendingContext;
 
     let result;
     if (!buildOptions.skipRebuild) {

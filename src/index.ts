@@ -26,6 +26,7 @@ import { preLocal } from './pre-local';
 import { bundle } from './bundle';
 import { BUILD_FOLDER, ONLY_PREFIX, SERVERLESS_FOLDER, WORK_FOLDER } from './constants';
 import type {
+  BuildContext,
   ConfigFn,
   Configuration,
   EsbuildFunctionDefinitionHandler,
@@ -83,6 +84,9 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
 
   /** Used for storing previous esbuild build results so we can rebuild more efficiently */
   buildCache: Record<string, FileBuildResult> = {};
+
+  /** Every esbuild context not disposed of yet, including those of failed builds, which never reach the cache */
+  buildContexts: Promise<BuildContext>[] = [];
 
   // These are bound to imported functions.
   packExternalModules: typeof packExternalModules;
@@ -184,6 +188,10 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
         await this.preLocal();
       },
       'after:invoke:local:invoke': async () => {
+        await this.disposeContexts();
+      },
+      // the "after" hooks do not run when a command fails, and an undisposed context keeps the process alive
+      error: async () => {
         await this.disposeContexts();
       },
     };
@@ -550,9 +558,12 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
   }
 
   async disposeContexts(): Promise<void> {
-    for (const { context } of Object.values(this.buildCache)) {
-      if (context) {
-        this.buildOptions?.disposeContext && (await context.dispose());
+    if (!this.buildOptions?.disposeContext) return;
+
+    // a context can still be pending when another build fails, and a rejected one has nothing to dispose of
+    for (const context of await Promise.allSettled(this.buildContexts.splice(0))) {
+      if (context.status === 'fulfilled') {
+        await context.value.dispose();
       }
     }
   }
