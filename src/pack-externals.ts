@@ -254,7 +254,7 @@ export async function packExternalModules(this: EsbuildServerlessPlugin) {
     Array.isArray(this.buildOptions.external) &&
     this.buildOptions.exclude !== '*' &&
     !this.buildOptions.exclude.includes('*')
-      ? Arr.difference(this.buildOptions.external, this.buildOptions.exclude)
+      ? this.buildOptions.external.filter(Predicate.not(matchesAnyPattern(this.buildOptions.exclude)))
       : [];
 
   if (!externals.length) {

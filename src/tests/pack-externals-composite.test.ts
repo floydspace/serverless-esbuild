@@ -32,6 +32,7 @@ describe('pack-externals/packExternalModules composite package.json', () => {
     copiedSections,
     project,
     externals,
+    exclude = [],
     modules,
     packagePath = 'package.json',
     buildDir = '.build',
@@ -40,6 +41,7 @@ describe('pack-externals/packExternalModules composite package.json', () => {
     copiedSections: string[];
     project: Record<string, unknown>;
     externals: string[];
+    exclude?: '*' | string[];
     modules: Record<string, string>;
     packagePath?: string;
     buildDir?: string;
@@ -64,12 +66,13 @@ describe('pack-externals/packExternalModules composite package.json', () => {
     } as unknown as Awaited<ReturnType<typeof getPackager>>);
 
     const written: Record<string, string> = {};
+    const warning = vi.fn();
     const plugin = {
-      log: { warning: vi.fn(), debug: vi.fn(), verbose: vi.fn(), error: vi.fn() },
+      log: { warning, debug: vi.fn(), verbose: vi.fn(), error: vi.fn() },
       plugins: [],
       buildDirPath: path.join(root, buildDir),
       serviceDirPath: root,
-      buildOptions: { packagePath, packager: 'npm', external: externals, exclude: [], packagerOptions: {} },
+      buildOptions: { packagePath, exclude, packager: 'npm', external: externals, packagerOptions: {} },
       serverless: {
         service: { service: 'svc', provider: { name: 'aws' } },
         utils: {
@@ -83,11 +86,16 @@ describe('pack-externals/packExternalModules composite package.json', () => {
 
     await packExternalModules.call(plugin);
 
-    return JSON.parse(written[path.join(buildDir, 'package.json')] as string) as Record<string, unknown>;
+    const compositeContent = written[path.join(buildDir, 'package.json')];
+
+    return {
+      warning,
+      composite: compositeContent ? (JSON.parse(compositeContent) as Record<string, unknown>) : undefined,
+    };
   };
 
   it('should write the fields of the service and then the dependencies of the externals', async () => {
-    const composite = await pack({
+    const { composite } = await pack({
       copiedSections: [],
       project: { name: 'project', dependencies: { m1: '^1.0.0', '@s/m2': '~2.0.0', other: '1.0.0' } },
       externals: ['m1', '@s/m2'],
@@ -102,18 +110,25 @@ describe('pack-externals/packExternalModules composite package.json', () => {
       scripts: {},
       dependencies: { m1: '^1.0.0', '@s/m2': '~2.0.0' },
     });
-    expect(Object.keys(composite)).toEqual(['name', 'version', 'description', 'private', 'scripts', 'dependencies']);
+    expect(Object.keys(composite ?? {})).toEqual([
+      'name',
+      'version',
+      'description',
+      'private',
+      'scripts',
+      'dependencies',
+    ]);
   });
 
   it('should copy the sections that the packager asks for before the dependencies', async () => {
-    const composite = await pack({
+    const { composite } = await pack({
       copiedSections: ['resolutions', 'missing'],
       project: { name: 'project', resolutions: { x: '1.0.0' }, dependencies: { m1: '^1.0.0' } },
       externals: ['m1'],
       modules: { m1: '1.2.3' },
     });
 
-    expect(Object.keys(composite)).toEqual([
+    expect(Object.keys(composite ?? {})).toEqual([
       'name',
       'version',
       'description',
@@ -122,11 +137,11 @@ describe('pack-externals/packExternalModules composite package.json', () => {
       'resolutions',
       'dependencies',
     ]);
-    expect(composite.resolutions).toEqual({ x: '1.0.0' });
+    expect(composite?.resolutions).toEqual({ x: '1.0.0' });
   });
 
   it('should rebase the file references of the externals onto the package of the project', async () => {
-    const composite = await pack({
+    const { composite } = await pack({
       copiedSections: [],
       project: { dependencies: { m1: 'file:../local', m2: '^1.0.0', m3: './sibling' } },
       externals: ['m1', 'm2', 'm3'],
@@ -135,12 +150,12 @@ describe('pack-externals/packExternalModules composite package.json', () => {
       buildDir: 'packages/app/.esbuild/.build',
     });
 
-    expect(composite.dependencies).toEqual({ m1: 'file:../../../local', m2: '^1.0.0', m3: '../../sibling' });
+    expect(composite?.dependencies).toEqual({ m1: 'file:../../../local', m2: '^1.0.0', m3: '../../sibling' });
   });
 
   describe('when the packager copies the dependencies section as well', () => {
     it('should keep the other dependencies, and use the rebased version of an external over the copied one', async () => {
-      const composite = await pack({
+      const { composite } = await pack({
         copiedSections: ['dependencies'],
         project: { dependencies: { m1: 'file:../local' } },
         // the sections to copy come from the package.json of the root, when it is not a workspace
@@ -151,19 +166,81 @@ describe('pack-externals/packExternalModules composite package.json', () => {
         buildDir: 'packages/app/.esbuild/.build',
       });
 
-      expect(composite.dependencies).toEqual({ a: '1.0.0', m1: 'file:../../../local', z: '9.9.9' });
-      expect(Object.keys(composite.dependencies as object)).toEqual(['a', 'm1', 'z']);
+      expect(composite?.dependencies).toEqual({ a: '1.0.0', m1: 'file:../../../local', z: '9.9.9' });
+      expect(Object.keys(composite?.dependencies as object)).toEqual(['a', 'm1', 'z']);
     });
 
     it('should not add an external that the project does not depend on', async () => {
-      const composite = await pack({
+      const { composite } = await pack({
         copiedSections: ['dependencies'],
         project: { dependencies: { m1: '^1.0.0' } },
         externals: ['m1', 'm2'],
         modules: { m1: '1.0.0', m2: '2.0.0' },
       });
 
-      expect(composite.dependencies).toEqual({ m1: '^1.0.0' });
+      expect(composite?.dependencies).toEqual({ m1: '^1.0.0' });
+    });
+  });
+
+  describe('wildcard exclude filtering', () => {
+    it('should return early without invoking the packager when all exact externals match a wildcard exclude', async () => {
+      const { composite, warning } = await pack({
+        copiedSections: [],
+        project: { dependencies: { '@aws-sdk/client-s3': '^3.0.0' } },
+        externals: ['@aws-sdk/client-s3'],
+        exclude: ['@aws-sdk/*'],
+        modules: { '@aws-sdk/client-s3': '3.0.0' },
+      });
+
+      expect(getPackager).not.toHaveBeenCalled();
+      expect(composite).toBeUndefined();
+      expect(warning).not.toHaveBeenCalled();
+    });
+
+    it('should return early without warning when a wildcard external is covered by a wildcard exclude', async () => {
+      const { composite, warning } = await pack({
+        copiedSections: [],
+        project: { dependencies: { lodash: '^4.0.0' } },
+        externals: ['@aws-sdk/client-*'],
+        exclude: ['@aws-sdk/*'],
+        modules: { lodash: '4.17.21' },
+      });
+
+      expect(getPackager).not.toHaveBeenCalled();
+      expect(composite).toBeUndefined();
+      expect(warning).not.toHaveBeenCalled();
+    });
+
+    it('should pack unmatched externals while filtering out exact externals matching a wildcard exclude', async () => {
+      const { composite } = await pack({
+        copiedSections: [],
+        project: { dependencies: { '@aws-sdk/client-s3': '^3.0.0', lodash: '^4.17.21' } },
+        externals: ['@aws-sdk/client-s3', 'lodash'],
+        exclude: ['@aws-sdk/*'],
+        modules: { '@aws-sdk/client-s3': '3.0.0', lodash: '4.17.21' },
+      });
+
+      expect(getPackager).toHaveBeenCalledTimes(1);
+      expect(composite?.dependencies).toEqual({ lodash: '^4.17.21' });
+    });
+
+    it('should keep a wildcard external and exclude only the matching expanded dependencies', async () => {
+      const { composite } = await pack({
+        copiedSections: [],
+        project: {
+          dependencies: {
+            '@middy/core': '^5.0.0',
+            '@middy/util': '^5.0.0',
+            'aws-sdk': '^2.0.0',
+          },
+        },
+        externals: ['@middy/*', 'aws-sdk'],
+        exclude: ['aws-*', '@middy/util'],
+        modules: { '@middy/core': '5.0.0', '@middy/util': '5.0.0', 'aws-sdk': '2.0.0' },
+      });
+
+      expect(getPackager).toHaveBeenCalledTimes(1);
+      expect(composite?.dependencies).toEqual({ '@middy/core': '^5.0.0' });
     });
   });
 });
