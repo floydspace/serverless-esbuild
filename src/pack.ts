@@ -1,5 +1,6 @@
 import assert from 'assert';
 import * as Arr from 'effect/Array';
+import * as Predicate from 'effect/Predicate';
 import path from 'path';
 
 import pMap from 'p-map';
@@ -246,7 +247,7 @@ export async function pack(this: EsbuildServerlessPlugin) {
   // get the list of externals to include only if exclude is not set to *
   if (this.buildOptions.exclude !== '*' && !this.buildOptions.exclude.includes('*')) {
     excludedDeps = this.buildOptions.exclude;
-    externals = Arr.difference(this.buildOptions.external ?? [], this.buildOptions.exclude);
+    externals = (this.buildOptions.external ?? []).filter(Predicate.not(matchesAnyPattern(excludedDeps)));
   }
 
   const hasExternals = !!externals?.length;

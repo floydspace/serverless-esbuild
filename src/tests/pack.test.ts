@@ -570,6 +570,121 @@ describe('pack', () => {
         concurrency: Infinity,
       });
     });
+
+    describe('external and exclude wildcards', () => {
+      const createPlugin = (external: string[], exclude: string[]): EsbuildServerlessPlugin =>
+        ({
+          buildResults: [
+            {
+              bundlePath: 'hello1.js',
+              functionAlias: 'hello1',
+              func: { handler: 'hello1.handler', events: [], package: {} },
+            },
+          ],
+          serverless: {
+            service: { service: 'testApp', package: { individually: true } },
+            cli: mockCli,
+            getVersion: vi.fn().mockReturnValue('3.28.1'),
+          },
+          buildOptions: {
+            external,
+            exclude,
+            packager: 'yarn',
+            nativeZip: false,
+            zipConcurrency: Infinity,
+          },
+          buildDirPath: '/workdir/.esbuild/.build',
+          workDirPath: '/workdir/.esbuild',
+          serviceDirPath: '/workdir',
+          log: { debug: vi.fn(), verbose: vi.fn() },
+        } as unknown as EsbuildServerlessPlugin);
+
+      it('should skip production dependencies lookup when all exact externals match a wildcard exclude', async () => {
+        vi.mocked(globby).sync.mockReturnValue(['hello1.js', 'node_modules/@aws-sdk/client-s3/index.js']);
+        const zipSpy = vi.spyOn(utils, 'zip').mockResolvedValue();
+        const getProdDependenciesSpy = vi.spyOn(Yarn.prototype, 'getProdDependencies').mockResolvedValue({});
+
+        try {
+          await pack.call(createPlugin(['@aws-sdk/client-s3', '@aws-sdk/client-dynamodb'], ['@aws-sdk/*']));
+
+          expect(getProdDependenciesSpy).not.toHaveBeenCalled();
+          expect(zipSpy.mock.calls[0]?.[1].map(({ localPath }) => localPath)).toEqual(['hello1.js']);
+        } finally {
+          getProdDependenciesSpy.mockRestore();
+        }
+      });
+
+      it('should skip production dependencies lookup when a wildcard external is covered by a wildcard exclude', async () => {
+        vi.mocked(globby).sync.mockReturnValue(['hello1.js', 'node_modules/@aws-sdk/client-s3/index.js']);
+        const zipSpy = vi.spyOn(utils, 'zip').mockResolvedValue();
+        const getProdDependenciesSpy = vi.spyOn(Yarn.prototype, 'getProdDependencies').mockResolvedValue({});
+
+        try {
+          await pack.call(createPlugin(['@aws-sdk/client-*'], ['@aws-sdk/*']));
+
+          expect(getProdDependenciesSpy).not.toHaveBeenCalled();
+          expect(zipSpy.mock.calls[0]?.[1].map(({ localPath }) => localPath)).toEqual(['hello1.js']);
+        } finally {
+          getProdDependenciesSpy.mockRestore();
+        }
+      });
+
+      it('should keep unmatched externals while filtering out those matching a wildcard exclude', async () => {
+        vi.mocked(globby).sync.mockReturnValue([
+          'hello1.js',
+          'node_modules/@aws-sdk/client-s3/index.js',
+          'node_modules/lodash/index.js',
+        ]);
+        vi.mocked(fs).readFileSync.mockReturnValue("require('@aws-sdk/client-s3'); require('lodash');");
+        const zipSpy = vi.spyOn(utils, 'zip').mockResolvedValue();
+        const getProdDependenciesSpy = vi.spyOn(Yarn.prototype, 'getProdDependencies').mockResolvedValue({
+          dependencies: {
+            '@aws-sdk/client-s3': { version: '3.0.0', isRootDep: true },
+            lodash: { version: '4.17.21', isRootDep: true },
+          },
+        });
+
+        try {
+          await pack.call(createPlugin(['@aws-sdk/client-s3', 'lodash'], ['@aws-sdk/*']));
+
+          expect(getProdDependenciesSpy).toHaveBeenCalledTimes(1);
+          expect(zipSpy.mock.calls[0]?.[1].map(({ localPath }) => localPath)).toEqual([
+            'hello1.js',
+            'node_modules/lodash/index.js',
+          ]);
+        } finally {
+          getProdDependenciesSpy.mockRestore();
+        }
+      });
+
+      it('should keep a wildcard external when exclude only matches a narrower subset', async () => {
+        vi.mocked(globby).sync.mockReturnValue([
+          'hello1.js',
+          'node_modules/@middy/core/index.js',
+          'node_modules/@middy/util/index.js',
+        ]);
+        vi.mocked(fs).readFileSync.mockReturnValue("require('@middy/core'); require('@middy/util');");
+        const zipSpy = vi.spyOn(utils, 'zip').mockResolvedValue();
+        const getProdDependenciesSpy = vi.spyOn(Yarn.prototype, 'getProdDependencies').mockResolvedValue({
+          dependencies: {
+            '@middy/core': { version: '5.0.0', isRootDep: true },
+            '@middy/util': { version: '5.0.0', isRootDep: true },
+          },
+        });
+
+        try {
+          await pack.call(createPlugin(['@middy/*'], ['@middy/util']));
+
+          expect(getProdDependenciesSpy).toHaveBeenCalledTimes(1);
+          expect(zipSpy.mock.calls[0]?.[1].map(({ localPath }) => localPath)).toEqual([
+            'hello1.js',
+            'node_modules/@middy/core/index.js',
+          ]);
+        } finally {
+          getProdDependenciesSpy.mockRestore();
+        }
+      });
+    });
   });
 });
 
