@@ -284,7 +284,9 @@ export const buildServerlessV3LoggerFromLegacyLogger = (
 });
 
 export const stripEntryResolveExtensions = (file: IFile, extensions: string[]): IFile => {
-  const resolveExtensionMatch = file.localPath.match(extensions.map((ext) => ext).join('|'));
+  const resolveExtensionMatch = file.localPath.match(
+    extensions.map((ext) => ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  );
 
   if (resolveExtensionMatch?.length && !DEFAULT_EXTENSIONS.includes(resolveExtensionMatch[0])) {
     const extensionParts = resolveExtensionMatch[0].split('.');

@@ -763,6 +763,16 @@ describe('stripEntryResolveExtensions', () => {
     const result = stripEntryResolveExtensions({ localPath: 'test.other.js' } as IFile, ['.custom.js']);
     expect(result.localPath).toEqual('test.other.js');
   });
+
+  it.each([
+    ['src/artists.js', 'src/artists.js'],
+    ['src/my-custom.js', 'src/my-custom.js'],
+    ['node_modules/pkg/js/main.js', 'node_modules/pkg/js/main.js'],
+    ['src/artists.custom.js', 'src/artists.js'],
+  ])('should match resolve extensions literally in %s', (localPath, expectedPath) => {
+    const result = stripEntryResolveExtensions({ localPath } as IFile, ['.custom.js', '.ts', '.js']);
+    expect(result.localPath).toEqual(expectedPath);
+  });
 });
 
 describe('mergePackagePatterns', () => {
