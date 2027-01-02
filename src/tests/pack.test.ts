@@ -1,3 +1,4 @@
+import os from 'node:os';
 import fs from 'fs-extra';
 import globby from 'globby';
 import pMap from 'p-map';
@@ -260,6 +261,30 @@ describe('pack', () => {
         log: { debug: vi.fn(), verbose: vi.fn() },
       } as unknown as EsbuildServerlessPlugin;
     }
+
+    it.each([true, false])(
+      'should keep local invocation files out of zips (individually: %s)',
+      async (individually) => {
+        const realFs = await vi.importActual<typeof fs>('fs-extra');
+        const root = realFs.mkdtempSync(path.join(os.tmpdir(), 'serverless-esbuild-local-'));
+        onTestFinished(() => realFs.removeSync(root));
+        realFs.ensureFileSync(path.join(root, 'hello1.js'));
+        realFs.ensureFileSync(path.join(root, '.serverless-esbuild-local', 'fn-hello1', 'extra.txt'));
+        realFs.ensureFileSync(path.join(root, '.serverless-esbuild-local.txt'));
+        const realGlobby = await vi.importActual<typeof globby>('globby');
+        vi.mocked(globby).sync.mockImplementationOnce(realGlobby.sync);
+        const plugin = createPlugin(individually, []);
+        plugin.buildDirPath = root;
+        const zipSpy = vi.spyOn(utils, 'zip').mockResolvedValue();
+
+        await pack.call(plugin);
+
+        expect(zipSpy.mock.calls[0]?.[1].map(({ localPath }) => localPath).sort()).toEqual([
+          '.serverless-esbuild-local.txt',
+          'hello1.js',
+        ]);
+      }
+    );
 
     it.each([true, false])(
       'should exclude lockfiles and package.json by default (individually: %s)',

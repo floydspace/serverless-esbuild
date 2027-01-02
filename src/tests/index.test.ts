@@ -219,6 +219,33 @@ describe('Per-function disposeContext', () => {
   });
 });
 
+describe('function package patterns', () => {
+  it.each([
+    ['before:invoke:local:invoke', '.build', path.join('.build', '.serverless-esbuild-local', 'fn-hello1')],
+    ['before:invoke:local:invoke', 'bundle/', path.join('bundle', '.serverless-esbuild-local', 'fn-hello1')],
+    ['before:invoke:local:invoke', '.', path.join('.serverless-esbuild-local', 'fn-hello1')],
+    ['before:deploy:function:packageFunction', '.build', path.join('.build', '__only_hello1')],
+  ] as const)('should copy files to the expected location for %s with %s', async (hook, outputBuildFolder, prefix) => {
+    const pattern = 'src/tests/fixtures/async-config.js';
+    mockGetFunction.mockReturnValue({ handler: 'hello1.handler', package: { patterns: [pattern] } });
+    const serverless = mockServerlessConfig({ custom: { esbuild: { outputBuildFolder } } });
+    const plugin = new EsbuildServerlessPlugin(serverless, { ...mockOptions, function: 'hello1' });
+    plugin.bundle = vi.fn();
+    plugin.packExternalModules = vi.fn();
+    plugin.preLocal = vi.fn();
+    plugin.pack = vi.fn();
+
+    await plugin.hooks.initialize?.();
+    await plugin.hooks[hook]?.();
+
+    expect(fs.copySync).toHaveBeenCalledExactlyOnceWith(
+      path.resolve(pattern),
+      path.join(workDir, '.esbuild', prefix, pattern),
+      expect.any(Object)
+    );
+  });
+});
+
 describe('Move Artifacts', () => {
   beforeEach(() => {
     vi.mocked(fs.pathExists).mockImplementation(async () => true);

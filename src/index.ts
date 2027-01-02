@@ -24,7 +24,7 @@ import { pack, copyPreBuiltResources } from './pack';
 import { preOffline } from './pre-offline';
 import { preLocal } from './pre-local';
 import { bundle } from './bundle';
-import { BUILD_FOLDER, ONLY_PREFIX, SERVERLESS_FOLDER, WORK_FOLDER } from './constants';
+import { BUILD_FOLDER, LOCAL_BUILD_FOLDER, ONLY_PREFIX, SERVERLESS_FOLDER, WORK_FOLDER } from './constants';
 import type {
   BuildContext,
   ConfigFn,
@@ -182,9 +182,19 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
       },
       'before:invoke:local:invoke': async () => {
         this.log.verbose('before:invoke:local:invoke');
+        const localFunction = this.options.function;
+        if (localFunction && mergePackagePatterns(this.functions[localFunction]?.package).length) {
+          // A later package command must not pick up this function's unprefixed files.
+          assertIsString(this.buildDirPath);
+          this.buildDirPath = path.join(
+            this.buildDirPath,
+            LOCAL_BUILD_FOLDER,
+            `fn-${encodeURIComponent(localFunction)}`
+          );
+        }
         await this.bundle();
         await this.packExternalModules();
-        await this.copyExtras();
+        await this.copyExtras(localFunction);
         await this.preLocal();
       },
       'after:invoke:local:invoke': async () => {
@@ -487,7 +497,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
   }
 
   /** Link or copy extras such as node_modules or package.patterns definitions */
-  async copyExtras() {
+  async copyExtras(localFunction?: string) {
     assertIsString(this.buildDirPath, 'buildDirPath is not a string');
 
     const { service } = this.serverless;
@@ -513,10 +523,12 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
         continue;
       }
 
+      // Local invocation runs from the build directory without the zip step that strips the prefix.
+      const prefix = functionAlias === localFunction ? '' : `${ONLY_PREFIX}${functionAlias}`;
       const files = await globby(patterns);
 
       for (const filename of files) {
-        const destFileName = path.resolve(path.join(this.buildDirPath, `${ONLY_PREFIX}${functionAlias}`, filename));
+        const destFileName = path.resolve(path.join(this.buildDirPath, prefix, filename));
 
         updateFile('add', path.resolve(filename), destFileName);
       }
