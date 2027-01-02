@@ -1,0 +1,25 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`function runtime 1`] = `
+""use strict";
+
+// inherited.js
+module.exports.handler = async (event) => {
+  let { message } = event;
+  message ?? (message = "hello");
+  return message;
+};
+"
+`;
+
+exports[`function runtime 2`] = `
+""use strict";
+
+// override.js
+module.exports.handler = async (event) => {
+  let { message } = event;
+  message ??= "hello";
+  return message;
+};
+"
+`;
