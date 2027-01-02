@@ -258,6 +258,8 @@ _Note:_ ES module config files are loaded with `require()`, so they cannot use t
 
 [Serverless Package Configuration](https://www.serverless.com/framework/docs/providers/aws/guide/packaging#package-configuration) will behave in the same way as native packaging. You can use `patterns`, `include` and `exclude` to include extra files into your bundles.
 
+With `sls invoke local -f hello`, files included by the function's `package.patterns` keep the same relative paths as in its ZIP. The plugin builds each such function under `__local_<function>/` inside the build directory. Packaging skips these directories so a later deployment cannot pick up another function’s local files.
+
 ### External Dependencies
 
 Packages that are marked as `external` and exist in the package.json's `dependencies` will be installed and included with your build under `node_modules`. You can customize this with a number of options.
