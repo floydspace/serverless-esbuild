@@ -1,15 +1,17 @@
-import { build } from 'esbuild';
+import { build, context } from 'esbuild';
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import pMap from 'p-map';
+import type Serverless from 'serverless';
+import type Service from 'serverless/classes/Service';
 import type { PartialDeep } from 'type-fest';
 
 import { bundle } from '../bundle';
+import EsbuildServerlessPlugin from '../index';
 import { writePackage } from './fixtures/metafile';
 
-import type { Configuration, FunctionBuildResult, FunctionEntry } from '../types';
-import type EsbuildServerlessPlugin from '../index';
+import type { Configuration, EsbuildFunctionDefinitionHandler, FunctionBuildResult, FunctionEntry } from '../types';
 
 vi.mock('esbuild');
 vi.mock('p-map');
@@ -45,6 +47,7 @@ const esbuildPlugin = (override?: Partial<EsbuildServerlessPlugin>): EsbuildServ
       outputFileExtension: '.js',
     },
     plugins: [],
+    getInferredTarget: vi.fn(),
     buildDirPath: '/workdir/.esbuild',
     functionEntries: [],
     log: {
@@ -61,12 +64,110 @@ const esbuildPlugin = (override?: Partial<EsbuildServerlessPlugin>): EsbuildServ
 
 beforeEach(() => {
   vi.mocked(pMap).mockImplementation((entries, mapper) => {
-    return Promise.all((entries as string[]).map((entry, index) => mapper(entry, index)));
+    return Promise.all(Array.from(entries, (entry, index) => mapper(entry, index)));
   });
 });
 
 afterEach(() => {
   vi.resetAllMocks();
+});
+
+describe('Runtime targets', () => {
+  const setup = async (
+    functions: Service['functions'],
+    esbuild = {},
+    provider: { runtime?: string; name: string } = { runtime: 'nodejs18.x', name: 'aws' }
+  ) => {
+    const serverless = {
+      cli: { log: vi.fn() },
+      config: { servicePath: process.cwd() },
+      configSchemaHandler: { defineFunctionProperties: vi.fn() },
+      service: { functions, provider, custom: { esbuild } },
+    } as unknown as Serverless;
+    const plugin = new EsbuildServerlessPlugin(serverless, { stage: 'dev', region: 'us-east-1' });
+    vi.spyOn(plugin, 'prepare').mockImplementation(() => undefined);
+    const existsSync = vi
+      .spyOn(fs, 'existsSync')
+      .mockImplementation((file) => path.isAbsolute(String(file)) && String(file).endsWith('.ts'));
+    onTestFinished(() => existsSync.mockRestore());
+    await plugin.hooks.initialize?.();
+    return plugin;
+  };
+
+  it('should target each entry and reuse its context on rebuild', async () => {
+    const sharedSkipped: EsbuildFunctionDefinitionHandler = {
+      handler: 'shared.skipped',
+      events: [],
+      runtime: 'nodejs12.x',
+      skipEsbuild: true,
+    };
+    const plugin = await setup({
+      sharedSkipped,
+      sharedNew: { handler: 'shared.new', events: [], runtime: 'nodejs24.x' },
+      sharedDefault: { handler: 'shared.default', events: [] },
+      sharedOld: { handler: 'shared.old', events: [], runtime: 'nodejs16.x' },
+      separate: { handler: 'separate.handler', events: [], runtime: 'nodejs22.x' },
+    });
+    const rebuild = vi.fn().mockResolvedValue({});
+    vi.mocked(context).mockResolvedValue({ rebuild } as never);
+
+    await plugin.bundle();
+    await plugin.bundle();
+
+    expect(plugin.buildOptions?.target).toBe('node18');
+    expect(vi.mocked(context).mock.calls.map(([{ entryPoints, target }]) => [entryPoints, target])).toEqual([
+      [['shared.ts'], 'node16'],
+      [['separate.ts'], 'node22'],
+    ]);
+    expect(rebuild).toHaveBeenCalledTimes(4);
+  });
+
+  const configPath = (name: string) => path.relative(process.cwd(), path.join(__dirname, 'fixtures', name));
+
+  it.each([
+    ['custom.esbuild', { target: ['es2020', 'node18'] }, ['es2020', 'node18']],
+    ['an explicit undefined', { target: undefined }, undefined],
+    ['the config file', { config: configPath('esm-config.mjs'), target: 'es2020' }, 'es2022'],
+  ])('should use the target from %s for every entry', async (_source, esbuild, target) => {
+    const plugin = await setup(
+      {
+        first: { handler: 'first.handler', events: [], runtime: 'nodejs20.x' },
+        second: { handler: 'second.handler', events: [], runtime: 'nodejs22.x' },
+      },
+      esbuild
+    );
+
+    await plugin.bundle();
+
+    expect(vi.mocked(build).mock.calls.map(([options]) => options.target)).toEqual([target, target]);
+  });
+
+  it('should build the Google entry from package.json for the provider runtime', async () => {
+    const functions = { hello: { handler: 'hello', events: [], runtime: 'nodejs20' } };
+    const plugin = await setup(functions, {}, { runtime: 'nodejs22', name: 'google' });
+    vi.spyOn(plugin, 'functionEntries', 'get').mockReturnValue([{ entry: 'index.ts', func: null }]);
+
+    await plugin.bundle();
+
+    expect(build).toHaveBeenCalledWith(expect.objectContaining({ entryPoints: ['index.ts'], target: 'node22' }));
+  });
+
+  it('should use the provider target when functions have no runtime', async () => {
+    const plugin = await setup({ hello: { handler: 'hello.handler', events: [] } });
+
+    await plugin.bundle();
+
+    expect(build).toHaveBeenCalledWith(expect.objectContaining({ entryPoints: ['hello.ts'], target: 'node18' }));
+  });
+
+  it('should use the function runtime when the provider runtime is omitted', async () => {
+    const functions = { hello: { handler: 'hello.handler', events: [], runtime: 'nodejs22.x' } };
+    const plugin = await setup(functions, {}, { name: 'aws' });
+
+    await plugin.bundle();
+
+    expect(build).toHaveBeenCalledWith(expect.objectContaining({ entryPoints: ['hello.ts'], target: 'node22' }));
+  });
 });
 
 it('should call esbuild only once when functions share the same entry', async () => {

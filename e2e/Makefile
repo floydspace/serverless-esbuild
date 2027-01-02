@@ -2,7 +2,7 @@
 export COREPACK_ENABLE_STRICT=0
 export SKIP_YARN_COREPACK_CHECK=1
 
-test-e2e: test-e2e-minimal test-e2e-individually test-e2e-complete test-e2e-config test-e2e-async-config test-e2e-no-functions test-e2e-exclude test-e2e-osls
+test-e2e: test-e2e-minimal test-e2e-individually test-e2e-complete test-e2e-config test-e2e-async-config test-e2e-no-functions test-e2e-exclude test-e2e-osls test-e2e-function-runtime
 
 PATCH_REQUIRE = sed -i.bak "s/ERR_REQUIRE_ESM/ERR_REQUIRE_ESM' || error.code === 'ERR_REQUIRE_ASYNC_MODULE/" node_modules/serverless/lib/utils/require-with-import-fallback.js
 
@@ -62,4 +62,11 @@ test-e2e-osls: build
 	cd ./.test-artifacts/osls && npm install && npx sls package
 	cd ./.test-artifacts/osls/.serverless && unzip osls-example.zip
 	pnpm exec vitest run --project e2e e2e/osls.test.ts
+	rm -fr ./.test-artifacts
+
+test-e2e-function-runtime: build
+	rm -fr ./.test-artifacts && mkdir -p ./.test-artifacts/function-runtime && rsync -r ./examples/function-runtime/ ./.test-artifacts/function-runtime/
+	cd ./.test-artifacts/function-runtime && npm install && $(PATCH_REQUIRE) && npx sls package
+	cd ./.test-artifacts/function-runtime/.serverless && unzip inherited.zip && unzip -o override.zip
+	pnpm exec vitest run --project e2e e2e/function-runtime.test.ts
 	rm -fr ./.test-artifacts

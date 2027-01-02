@@ -1,0 +1,18 @@
+service: function-runtime-example
+
+plugins:
+  - serverless-esbuild
+
+package:
+  individually: true
+
+provider:
+  name: aws
+  runtime: nodejs14.x
+
+functions:
+  inherited:
+    handler: inherited.handler
+  override:
+    handler: override.handler
+    runtime: nodejs20.x

@@ -169,6 +169,8 @@ The following `esbuild` options are automatically set.
 
 ## Supported Runtimes
 
+A function's own `runtime` takes precedence over `provider.runtime`. Functions that share a handler file are built for the lowest Node.js version among them. On Google, an entry file that comes from `package.json` is built for `provider.runtime`, which is always required there. With other providers, `provider.runtime` can be left out if every function with a handler sets its own `runtime` and at least one of them is a supported Node.js runtime.
+
 This plugin will automatically set the esbuild `target` for the following supported Serverless runtimes:
 
 ### AWS 
