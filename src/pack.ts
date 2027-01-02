@@ -9,7 +9,7 @@ import globby from 'globby';
 import semver from 'semver';
 import type Serverless from 'serverless';
 
-import { LOCAL_BUILD_FOLDER, ONLY_PREFIX, SERVERLESS_FOLDER } from './constants';
+import { LOCAL_PREFIX, ONLY_PREFIX, SERVERLESS_FOLDER } from './constants';
 import { assertIsString, doSharePath, flatDep, getDepsFromBundle, isESM, stripEntryResolveExtensions } from './helper';
 import { writeManifest, collectInstalledPackages } from './manifest';
 import { getPackager } from './packagers';
@@ -174,7 +174,7 @@ export async function pack(this: EsbuildServerlessPlugin) {
   const files: IFiles = globby
     .sync('**', {
       cwd: buildDirPath,
-      ignore: [`${LOCAL_BUILD_FOLDER}/**`],
+      ignore: [`${LOCAL_PREFIX}*/**`],
       dot: true,
       onlyFiles: true,
     })

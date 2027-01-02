@@ -221,9 +221,9 @@ describe('Per-function disposeContext', () => {
 
 describe('function package patterns', () => {
   it.each([
-    ['before:invoke:local:invoke', '.build', path.join('.build', '.serverless-esbuild-local', 'fn-hello1')],
-    ['before:invoke:local:invoke', 'bundle/', path.join('bundle', '.serverless-esbuild-local', 'fn-hello1')],
-    ['before:invoke:local:invoke', '.', path.join('.serverless-esbuild-local', 'fn-hello1')],
+    ['before:invoke:local:invoke', '.build', path.join('.build', '__local_hello1')],
+    ['before:invoke:local:invoke', 'bundle/', path.join('bundle', '__local_hello1')],
+    ['before:invoke:local:invoke', '.', '__local_hello1'],
     ['before:deploy:function:packageFunction', '.build', path.join('.build', '__only_hello1')],
   ] as const)('should copy files to the expected location for %s with %s', async (hook, outputBuildFolder, prefix) => {
     const pattern = 'src/tests/fixtures/async-config.js';

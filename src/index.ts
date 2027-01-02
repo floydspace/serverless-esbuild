@@ -24,7 +24,7 @@ import { pack, copyPreBuiltResources } from './pack';
 import { preOffline } from './pre-offline';
 import { preLocal } from './pre-local';
 import { bundle } from './bundle';
-import { BUILD_FOLDER, LOCAL_BUILD_FOLDER, ONLY_PREFIX, SERVERLESS_FOLDER, WORK_FOLDER } from './constants';
+import { BUILD_FOLDER, LOCAL_PREFIX, ONLY_PREFIX, SERVERLESS_FOLDER, WORK_FOLDER } from './constants';
 import type {
   BuildContext,
   ConfigFn,
@@ -186,11 +186,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
         if (localFunction && mergePackagePatterns(this.functions[localFunction]?.package).length) {
           // A later package command must not pick up this function's unprefixed files.
           assertIsString(this.buildDirPath);
-          this.buildDirPath = path.join(
-            this.buildDirPath,
-            LOCAL_BUILD_FOLDER,
-            `fn-${encodeURIComponent(localFunction)}`
-          );
+          this.buildDirPath = path.join(this.buildDirPath, `${LOCAL_PREFIX}${encodeURIComponent(localFunction)}`);
         }
         await this.bundle();
         await this.packExternalModules();

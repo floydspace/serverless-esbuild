@@ -269,8 +269,8 @@ describe('pack', () => {
         const root = realFs.mkdtempSync(path.join(os.tmpdir(), 'serverless-esbuild-local-'));
         onTestFinished(() => realFs.removeSync(root));
         realFs.ensureFileSync(path.join(root, 'hello1.js'));
-        realFs.ensureFileSync(path.join(root, '.serverless-esbuild-local', 'fn-hello1', 'extra.txt'));
-        realFs.ensureFileSync(path.join(root, '.serverless-esbuild-local.txt'));
+        realFs.ensureFileSync(path.join(root, '__local_hello1', 'extra.txt'));
+        realFs.ensureFileSync(path.join(root, '__local_hello1.txt'));
         const realGlobby = await vi.importActual<typeof globby>('globby');
         vi.mocked(globby).sync.mockImplementationOnce(realGlobby.sync);
         const plugin = createPlugin(individually, []);
@@ -280,7 +280,7 @@ describe('pack', () => {
         await pack.call(plugin);
 
         expect(zipSpy.mock.calls[0]?.[1].map(({ localPath }) => localPath).sort()).toEqual([
-          '.serverless-esbuild-local.txt',
+          '__local_hello1.txt',
           'hello1.js',
         ]);
       }
