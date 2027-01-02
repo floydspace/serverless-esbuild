@@ -12,12 +12,27 @@ import type { EsbuildOptions, FileBuildResult, FunctionBuildResult, BuildContext
 import { extractBundledPackages } from './manifest';
 import { replaceExtension, trimExtension } from './utils/path';
 
+/** Each file is built once, so functions that share it get the oldest Node version among them. */
+function getEntryTargets(plugin: EsbuildServerlessPlugin) {
+  const entryTargets = new Map<string, string | undefined>();
+
+  for (const { entry, func } of plugin.functionEntries) {
+    // the google entry from package.json belongs to no function and keeps the target of the provider
+    const target = func ? plugin.getInferredTarget(func) : undefined;
+    const previousTarget = entryTargets.get(entry);
+
+    if (!previousTarget || (target && Number(target.slice(4)) < Number(previousTarget.slice(4)))) {
+      entryTargets.set(entry, target);
+    }
+  }
+
+  return entryTargets;
+}
+
 export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
   assert(this.buildOptions, 'buildOptions is not defined');
 
   this.prepare();
-
-  this.log.verbose(`Compiling to ${this.buildOptions?.target} bundle with esbuild...`);
 
   const exclude = Arr.ensure(this.buildOptions?.exclude ?? []);
 
@@ -85,6 +100,8 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
       ? extractBundledPackages(result.metafile, config.absWorkingDir ?? process.cwd())
       : undefined;
 
+  const entryTargets = getEntryTargets(this);
+
   /** Build the files */
   const bundleMapper = async (entry: string): Promise<FileBuildResult> => {
     const bundlePath = replaceExtension(entry, buildOptions.outputFileExtension);
@@ -112,9 +129,12 @@ export async function bundle(this: EsbuildServerlessPlugin): Promise<void> {
 
     const options = {
       ...config,
+      target: entryTargets.get(entry) ?? config.target,
       entryPoints: [entry],
       outdir: path.join(buildDirPath, path.dirname(entry)),
     };
+
+    this.log.verbose(`Compiling ${entry} to ${options.target} bundle with esbuild...`);
 
     type ContextFn = (opts: typeof options) => Promise<BuildContext>;
     type WithContext = typeof pkg & { context?: ContextFn };

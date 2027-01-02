@@ -80,6 +80,8 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
 
   buildOptions: Configuration | undefined;
 
+  private hasExplicitTarget = false;
+
   buildResults: FunctionBuildResult[] | undefined;
 
   /** Used for storing previous esbuild build results so we can rebuild more efficiently */
@@ -206,6 +208,12 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
     this.buildDirPath = path.join(this.workDirPath, this.outputBuildFolder);
   }
 
+  private getRuntimeTarget(runtime: string | undefined) {
+    const runtimeMatcher = providerRuntimeMatcher[this.serverless.service.provider.name];
+
+    return isNodeMatcherKey(runtime) ? runtimeMatcher?.[runtime] : undefined;
+  }
+
   /**
    * Checks if the runtime for the given function is nodejs.
    * If the runtime is not set , checks the global runtime.
@@ -213,10 +221,14 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
    * @returns {boolean} true if the function/global runtime is nodejs; false, otherwise
    */
   private isNodeFunction(func: Serverless.FunctionDefinitionHandler): boolean {
-    const runtime = func.runtime || this.serverless.service.provider.runtime;
-    const runtimeMatcher = providerRuntimeMatcher[this.serverless.service.provider.name];
+    return typeof this.getRuntimeTarget(func.runtime || this.serverless.service.provider.runtime) === 'string';
+  }
 
-    return isNodeMatcherKey(runtime) && typeof runtimeMatcher?.[runtime] === 'string';
+  /** The esbuild target for the runtime of the given function, unless the user set a target. */
+  getInferredTarget(func: Serverless.FunctionDefinitionHandler) {
+    if (this.hasExplicitTarget) return undefined;
+
+    return this.getRuntimeTarget(func.runtime || this.serverless.service.provider.runtime);
   }
 
   /**
@@ -316,6 +328,17 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
     return { patterns, ignored };
   }
 
+  /** The provider runtime can be left out if every function with a handler sets its own and one of them is a Node runtime. */
+  private canOmitProviderRuntime(): boolean {
+    const { provider, functions } = this.serverless.service;
+    // the google entry from package.json is built for the provider runtime
+    if (provider.runtime !== undefined || provider.name === 'google') return false;
+
+    const handlers = Object.values(functions ?? {}).filter((func) => this.isFunctionDefinitionHandler(func));
+
+    return handlers.every((func) => Boolean(func.runtime)) && handlers.some((func) => this.isNodeFunction(func));
+  }
+
   private async getBuildOptions() {
     if (this.buildOptions) return this.buildOptions;
 
@@ -350,10 +373,11 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
 
     const providerRuntime = this.serverless.service.provider.runtime;
 
-    assertIsSupportedRuntime(providerRuntime);
+    if (!this.canOmitProviderRuntime()) {
+      assertIsSupportedRuntime(providerRuntime);
+    }
 
-    const runtimeMatcher = providerRuntimeMatcher[this.serverless.service.provider.name];
-    const target = isNodeMatcherKey(providerRuntime) ? runtimeMatcher?.[providerRuntime] : undefined;
+    const target = this.getRuntimeTarget(providerRuntime);
 
     const resolvedOptions = {
       ...(target ? { target } : {}),
@@ -372,6 +396,7 @@ class EsbuildServerlessPlugin implements ServerlessPlugin {
     const configOptions = config ? await config(this.serverless) : this.serverless.service.custom?.esbuild ?? {};
 
     const resolved = withResolvedOptions<Configuration>(configOptions) as Configuration;
+    this.hasExplicitTarget = Object.keys(configOptions).includes('target');
 
     if (configOptions.watch?.ignore === undefined) {
       resolved.watch.ignore = [

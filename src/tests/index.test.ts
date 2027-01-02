@@ -141,6 +141,38 @@ describe('Config file', () => {
   });
 });
 
+describe('Function runtimes', () => {
+  const node = { handler: 'node.handler', events: [], runtime: 'nodejs22.x' };
+  const python = { handler: 'python.handler', events: [], runtime: 'python3.12' };
+  const inherits = { handler: 'inherits.handler', events: [] };
+  const initialize = (provider: Service['provider'], functions: Service['functions']) => {
+    const plugin = new EsbuildServerlessPlugin(mockServerlessConfig({ functions, provider }), mockOptions);
+
+    return plugin.hooks.initialize?.();
+  };
+
+  it('should allow an omitted AWS runtime when each handler declares a runtime', async () => {
+    await expect(
+      initialize({ ...mockProvider, runtime: undefined }, { node, python, image: { image: 'app', events: [] } })
+    ).resolves.toBeUndefined();
+  });
+
+  it.each<{ label: string; name: string; runtime?: string; functions: Service['functions'] }>([
+    { label: 'a handler inherits it', name: 'aws', functions: { node, inherits } },
+    { label: 'no handler has a supported Node runtime', name: 'aws', functions: { python } },
+    { label: 'the Node runtime is for a different provider', name: 'azure', functions: { node } },
+    { label: 'the provider runtime is Python', name: 'aws', runtime: 'python3.12', functions: { node } },
+    { label: 'the provider runtime is misspelled', name: 'aws', runtime: 'nodejs22x', functions: { node } },
+    { label: 'the provider is Google', name: 'google', functions: { node: { ...node, runtime: 'nodejs22' } } },
+  ])('should reject the provider runtime when $label', async ({ name, runtime, functions }) => {
+    await expect(initialize({ ...mockProvider, name, runtime }, functions)).rejects.toMatchObject({
+      name: 'AssertionError',
+      message: 'not a supported runtime',
+      actual: runtime,
+    });
+  });
+});
+
 describe('Watch ignore', () => {
   const init = async (esbuild: Record<string, unknown>) => {
     const plugin = new EsbuildServerlessPlugin(mockServerlessConfig({ custom: { esbuild } }), mockOptions);
